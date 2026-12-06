@@ -1,4 +1,5 @@
 import { type PointerEvent, useState } from "react";
+import { beginPointerDragGuard } from "../lib/pointerDragGuard";
 
 export interface ResizeBounds {
   readonly min: number;
@@ -30,6 +31,7 @@ interface ActiveDrag<T extends HTMLElement> {
   moved: boolean;
   frame: number | null;
   onBlur: () => void;
+  releaseGuard: () => void;
 }
 
 function createResizeDrag<T extends HTMLElement>() {
@@ -57,8 +59,7 @@ function createResizeDrag<T extends HTMLElement>() {
         active.target.releasePointerCapture(active.pointerId);
       }
     } catch {}
-    document.body.style.removeProperty("cursor");
-    document.body.style.removeProperty("user-select");
+    active.releaseGuard();
     active.session.cleanup?.(commit);
     if (commit) active.session.finish(active.width, active.moved);
   };
@@ -93,6 +94,7 @@ function createResizeDrag<T extends HTMLElement>() {
       event.stopPropagation();
       const onBlur = () => finish(!session.cancelOnInterrupt);
       window.addEventListener("blur", onBlur);
+      const releaseGuard = beginPointerDragGuard(event.currentTarget.ownerDocument, "col-resize");
       drag = {
         session,
         target: event.currentTarget,
@@ -103,9 +105,8 @@ function createResizeDrag<T extends HTMLElement>() {
         moved: false,
         frame: null,
         onBlur,
+        releaseGuard,
       };
-      document.body.style.cursor = "col-resize";
-      document.body.style.userSelect = "none";
     },
     onPointerMove(event: PointerEvent<T>) {
       const active = drag;

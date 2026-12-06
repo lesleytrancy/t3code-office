@@ -2799,3 +2799,13 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+
+/* Prevent embedded HTML frames and Electron webviews from capturing pointer events during panel drags or resizes. */
+[data-workspace-pointer-drag="true"] iframe,
+[data-workspace-pointer-drag="true"] webview {
+  pointer-events: none !important;
+}
+
+.t3-monaco-reveal-line {
+  background-color: color-mix(in oklab, var(--color-primary) 22%, transparent);
+}

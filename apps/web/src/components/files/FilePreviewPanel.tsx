@@ -26,30 +26,14 @@ import {
 } from "@t3tools/shared/filePreview";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import {
-  normalizeLineBreaks,
-  VirtualizedFile,
-  type File as FileInstance,
-  type FileContents,
-  type PostRenderPhase,
-  type SelectedLineRange,
-} from "@pierre/diffs";
-import {
-  Editor,
-  type EditorChangeEvent,
-  type EditorFactory,
-  type EditorOptions,
-} from "@pierre/diffs/edit";
-import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
-import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
-import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
+import { VirtualizedFile, type File as FileInstance, type PostRenderPhase } from "@pierre/diffs";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+import { Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -73,10 +57,8 @@ import { useRemoteOpenState } from "~/remoteOpen";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useTheme } from "~/hooks/useTheme";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "~/hooks/useLocalStorage";
-import { useDiffThemeName } from "~/lib/diffRendering";
+import { getLocalStorageItem, useLocalStorage } from "~/hooks/useLocalStorage";
 import { observeResize } from "~/lib/observeResize";
-import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
 import type { ChatFileAttachment } from "~/types";
@@ -84,8 +66,7 @@ import { isHostPath } from "@t3tools/shared/path";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
-import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { buildFileReviewComment, type ReviewCommentContext } from "~/reviewCommentContext";
+import type { DraftId } from "~/composerDraftStore";
 import { assetEnvironment } from "~/state/assets";
 import { useFileDownload } from "./useFileDownload";
 import { usePreviewAvailable } from "~/browser/previewRuntime";
@@ -105,36 +86,25 @@ import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
+import { Button } from "~/components/ui/button";
+import { WorkspacePanelDragHandle } from "~/components/WorkspacePanelChrome";
+import { useWorkspacePanelLayoutStore } from "~/workspacePanelLayoutStore";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 import {
-  type FileCommentAnnotationEntry,
-  type FileCommentAnnotationGroup,
-  type FileCommentLineAnnotation,
-  formatFileCommentRange,
-  nextFileCommentId,
-  normalizeFileCommentRange,
-  remapFileCommentAnnotations,
-  promptFileCommentEntries,
-} from "./fileCommentAnnotations";
-import { installFileEditorDismissal } from "./fileEditorDismissal";
-import {
   FILE_LINK_REVEAL_ATTRIBUTE,
-  FILE_LINK_REVEAL_UNSAFE_CSS,
   FILE_SURFACE_SUBHEADER_CLASS,
   FileSurfaceAction,
   FileSurfaceFailure,
   FileSurfaceLoading,
 } from "./fileSurfaceChrome";
-import SourceFilePreview from "./ReadOnlySourcePreview";
 import LargeFilePreview from "./LargeFilePreview";
+import { MonacoCodeEditor } from "./MonacoCodeEditor";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
 import { resolveCenteredFileLineScrollTop } from "./fileLineReveal";
-import { DiffCommentAnnotation } from "../diffs/DiffCommentAnnotation";
-import { projectFileCacheKey } from "./fileContentRevision";
 import {
   filePreviewReadErrorMessage,
   isMarkdownPreviewFile,
@@ -147,7 +117,6 @@ import { changeFileSaveSession, useFileSaveSession } from "./fileSaveSessions";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import {
   getOptimisticProjectFileQueryData,
-  getProjectFileContents,
   getProjectFileQueryAtom,
   setProjectFileQueryData,
   useProjectFileQuery,
@@ -170,7 +139,7 @@ interface FilePreviewPanelProps {
   openInShortcutEnabled: boolean;
   revealLine: number | null;
   revealRequestId: number;
-  onOpenFile: (relativePath: string) => void;
+  onOpenFile: (relativePath: string, line?: number) => void;
   onNavigateFolder: (relativePath: string, folderTrail: string, keepSource: boolean) => void;
   /** Retained descendant breadcrumb path after navigating up; see navigateFolder. */
   folderTrail: string | undefined;
@@ -885,336 +854,6 @@ function useFileLineReveal(
   };
 }
 
-const EMPTY_REVIEW_COMMENTS: ReadonlyArray<ReviewCommentContext> = [];
-
-const createFileEditor: EditorFactory<FileCommentAnnotationGroup, undefined> = (
-  editorType,
-  options,
-  editStateKey,
-) => new Editor(editorType, options, editStateKey);
-type FileEditor = Editor<"file", FileCommentAnnotationGroup, undefined>;
-
-function editableFileContents(
-  environmentId: EnvironmentId,
-  cwd: string,
-  relativePath: string,
-  contents: string,
-): FileContents {
-  return {
-    name: relativePath,
-    contents,
-    cacheKey: `editor:${environmentId}:${projectFileCacheKey(cwd, relativePath, contents)}`,
-  };
-}
-
-interface EditableFileSurfaceProps {
-  environmentId: EnvironmentId;
-  projectId?: ProjectId | undefined;
-  cwd: string;
-  relativePath: string;
-  composerDraftTarget: ScopedThreadRef | DraftId;
-  contents: string;
-  resolvedTheme: "light" | "dark";
-  revealRequestId: number;
-  wordWrap: boolean;
-  onPostRender: FilePostRender;
-  onPendingChange: (relativePath: string, pending: boolean) => void;
-  onEditorChange: (editor: FileEditor | null) => void;
-}
-
-interface FileSelectionOverride {
-  revealRequestId: number;
-  range: SelectedLineRange | null;
-}
-
-function EditableFileSurface({
-  environmentId,
-  projectId,
-  cwd,
-  relativePath,
-  composerDraftTarget,
-  contents,
-  resolvedTheme,
-  revealRequestId,
-  wordWrap,
-  onPostRender,
-  onPendingChange,
-  onEditorChange,
-}: EditableFileSurfaceProps) {
-  const diffThemeName = useDiffThemeName(resolvedTheme);
-  const messages = useMessages();
-  const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
-  const removeReviewComment = useComposerDraftStore((store) => store.removeReviewComment);
-  const promptCommentIds = new Set(
-    useComposerDraftStore(
-      (store) =>
-        store.getComposerDraft(composerDraftTarget)?.reviewComments ?? EMPTY_REVIEW_COMMENTS,
-    ).map((comment) => comment.id),
-  );
-  const [lineAnnotations, setLineAnnotations] = useState<FileCommentLineAnnotation[]>([]);
-  const [selectionOverride, setSelectionOverride] = useState<FileSelectionOverride | null>(null);
-  const selectedRange =
-    selectionOverride?.revealRequestId === revealRequestId ? selectionOverride.range : null;
-  const setSelectedRange = (range: SelectedLineRange | null) => {
-    setSelectionOverride({ revealRequestId, range });
-  };
-  const surfaceRef = useRef<HTMLDivElement>(null);
-  const selectionFrameRef = useRef<number | null>(null);
-  const saveTarget = { environmentId, cwd, relativePath };
-  useFileSaveSession(saveTarget, onPendingChange);
-  // Retain file identity for echoed editor changes; only external changes replace the editor's draft.
-  const [externalFile, setExternalFile] = useState(() =>
-    editableFileContents(environmentId, cwd, relativePath, contents),
-  );
-  const [editedContents, setEditedContents] = useState<string | null>(null);
-  if (contents !== (editedContents ?? externalFile.contents)) {
-    setExternalFile(editableFileContents(environmentId, cwd, relativePath, contents));
-    setEditedContents(null);
-  }
-  const { ready: editable, onPostRender: onEditablePostRender } =
-    useEditableAfterHighlight(externalFile);
-  const editorRef = useRef<FileEditor | null>(null);
-  const editorOptions: EditorOptions<"file", FileCommentAnnotationGroup, undefined> = {
-    onAttach: (editor) => {
-      editorRef.current = editor;
-      onEditorChange(editor);
-    },
-    onComplete: () => {
-      editorRef.current = null;
-      onEditorChange(null);
-    },
-  };
-
-  const handleEditChange = ({
-    file,
-    editor,
-    lineAnnotations: nextLineAnnotations,
-  }: EditorChangeEvent<"file", FileCommentAnnotationGroup, undefined>) => {
-    // The editor echoes a file reloaded from disk with one line ending for the whole file, so a
-    // mixed-EOL file is not an edit. It applies the reload as an undoable edit; undoing it would
-    // autosave the earlier contents over the file on disk, so the reload starts a new history.
-    if (
-      editedContents === null &&
-      normalizeLineBreaks(file.contents) === normalizeLineBreaks(externalFile.contents)
-    ) {
-      editor.getEditState()?.document?.clearHistory();
-      return;
-    }
-    if (file.contents === getProjectFileContents(environmentId, cwd, relativePath)) return;
-    setEditedContents(file.contents);
-    setProjectFileQueryData(environmentId, cwd, relativePath, file.contents);
-    changeFileSaveSession(saveTarget, file.contents);
-    if (!nextLineAnnotations) return;
-    const remapped = remapFileCommentAnnotations(nextLineAnnotations);
-    // The editor hands back the array it was given until an edit moves an annotation.
-    setLineAnnotations((current) => (current === nextLineAnnotations ? current : remapped));
-    for (const annotation of remapped) {
-      for (const entry of annotation.metadata.entries) {
-        if (entry.kind !== "comment" || !promptCommentIds.has(entry.id)) continue;
-        addReviewComment(
-          composerDraftTarget,
-          buildFileReviewComment({
-            id: entry.id,
-            filePath: relativePath,
-            startLine: entry.startLine,
-            endLine: entry.endLine,
-            text: entry.text,
-            contents: file.contents,
-          }),
-        );
-      }
-    }
-  };
-
-  const removeAnnotationEntry = (entryId: string) => {
-    setSelectedRange(null);
-    removeReviewComment(composerDraftTarget, entryId);
-    setLineAnnotations((current) => {
-      return current.flatMap((annotation) => {
-        const entries = annotation.metadata.entries.filter((entry) => entry.id !== entryId);
-        return entries.length > 0 ? [{ ...annotation, metadata: { entries } }] : [];
-      });
-    });
-  };
-
-  const submitAnnotationEntry = (entryId: string, text: string) => {
-    setSelectedRange(null);
-    const entry = lineAnnotations
-      .flatMap((annotation) => annotation.metadata.entries)
-      .find((candidate) => candidate.id === entryId);
-    if (entry) {
-      addReviewComment(
-        composerDraftTarget,
-        buildFileReviewComment({
-          id: entry.id,
-          filePath: relativePath,
-          startLine: entry.startLine,
-          endLine: entry.endLine,
-          text,
-          contents,
-        }),
-      );
-    }
-    setLineAnnotations((current) =>
-      current.map((annotation) => ({
-        ...annotation,
-        metadata: {
-          entries: annotation.metadata.entries.map((annotationEntry) =>
-            annotationEntry.id === entryId
-              ? { ...annotationEntry, kind: "comment", text }
-              : annotationEntry,
-          ),
-        },
-      })),
-    );
-  };
-
-  const beginComment = (range: SelectedLineRange) => {
-    editorRef.current?.setSelections([]);
-    editorRef.current?.blur();
-    const { startLine, endLine } = normalizeFileCommentRange(range);
-    const draftEntry: FileCommentAnnotationEntry = {
-      id: nextFileCommentId(),
-      kind: "draft",
-      startLine,
-      endLine,
-      text: "",
-    };
-    setLineAnnotations((current) => {
-      const withoutDraft = current.flatMap((annotation) => {
-        const entries = annotation.metadata.entries.filter((entry) => entry.kind !== "draft");
-        return entries.length > 0 ? [{ ...annotation, metadata: { entries } }] : [];
-      });
-      const existingIndex = withoutDraft.findIndex(
-        (annotation) => annotation.lineNumber === endLine,
-      );
-      if (existingIndex < 0) {
-        return [
-          ...withoutDraft,
-          {
-            lineNumber: endLine,
-            metadata: { entries: [draftEntry] },
-          },
-        ];
-      }
-      return withoutDraft.map((annotation, index) =>
-        index === existingIndex
-          ? {
-              ...annotation,
-              metadata: { entries: [...annotation.metadata.entries, draftEntry] },
-            }
-          : annotation,
-      );
-    });
-  };
-  const hasOpenCommentForm = lineAnnotations.some((annotation) =>
-    annotation.metadata.entries.some((entry) => entry.kind === "draft"),
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- installs selection dismissal listeners on the editor surface DOM node
-  useEffect(() => {
-    const root = surfaceRef.current;
-    if (!root) return;
-    return installFileEditorDismissal({
-      root,
-      editor: { setSelections: (selections) => editorRef.current?.setSelections(selections) },
-      isBlocked: () => hasOpenCommentForm,
-      onDismiss: () => setSelectedRange(null),
-    });
-  }, [hasOpenCommentForm, setSelectedRange]);
-  const handleLineSelectionEnd = (range: SelectedLineRange | null) => {
-    setSelectedRange(range);
-    if (range) {
-      beginComment(range);
-    }
-  };
-
-  const handlePostRender: FilePostRender = (fileContainer, instance, phase) => {
-    onPostRender(fileContainer, instance, phase);
-    onEditablePostRender(instance.file, phase);
-
-    if (selectionFrameRef.current !== null) {
-      cancelAnimationFrame(selectionFrameRef.current);
-      selectionFrameRef.current = null;
-    }
-    if (phase === "unmount") return;
-
-    selectionFrameRef.current = requestAnimationFrame(() => {
-      selectionFrameRef.current = null;
-      if (!fileContainer.isConnected) return;
-      instance.setSelectedLines(selectedRange, { notify: false });
-    });
-  };
-
-  return (
-    <EditProvider createEditor={createFileEditor}>
-      <div ref={surfaceRef} className="flex min-h-0 flex-1">
-        <Virtualizer
-          className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
-          config={{
-            overscrollSize: 600,
-            intersectionObserverMargin: 1200,
-          }}
-        >
-          <File<FileCommentAnnotationGroup>
-            file={externalFile}
-            edit={editable}
-            editorOptions={editorOptions}
-            onEditChange={handleEditChange}
-            options={{
-              disableFileHeader: true,
-              enableGutterUtility: !hasOpenCommentForm,
-              enableLineSelection: !hasOpenCommentForm,
-              onGutterUtilityClick: setSelectedRange,
-              onLineSelectionChange: setSelectedRange,
-              onLineSelectionEnd: handleLineSelectionEnd,
-              overflow: wordWrap ? "wrap" : "scroll",
-              theme: diffThemeName,
-              preferredHighlighter: PREFERRED_HIGHLIGHTER,
-              themeType: resolvedTheme,
-              unsafeCSS: FILE_LINK_REVEAL_UNSAFE_CSS,
-              onPostRender: handlePostRender,
-            }}
-            selectedLines={selectedRange}
-            lineAnnotations={lineAnnotations}
-            renderAnnotation={(annotation) => {
-              // Sent comments stay annotated so a failed send can restore them at remapped lines.
-              const entries = promptFileCommentEntries(
-                annotation.metadata.entries,
-                promptCommentIds,
-              );
-              if (entries.length === 0) return null;
-              return (
-                <div className="py-1">
-                  {entries.map((entry) => (
-                    <DiffCommentAnnotation
-                      key={entry.id}
-                      environmentId={environmentId}
-                      projectId={projectId}
-                      ownerKey={JSON.stringify([
-                        environmentId,
-                        composerDraftTarget,
-                        relativePath,
-                        entry.id,
-                      ])}
-                      kind={entry.kind}
-                      rangeLabel={formatFileCommentRange(entry.startLine, entry.endLine, messages)}
-                      text={entry.text}
-                      onCancel={() => removeAnnotationEntry(entry.id)}
-                      onComment={(text) => submitAnnotationEntry(entry.id, text)}
-                      onDelete={() => removeAnnotationEntry(entry.id)}
-                    />
-                  ))}
-                </div>
-              );
-            }}
-            className="min-h-full"
-          />
-        </Virtualizer>
-      </div>
-    </EditProvider>
-  );
-}
-
 function RenderedMarkdownSurface({
   environmentId,
   cwd,
@@ -1224,19 +863,15 @@ function RenderedMarkdownSurface({
   workspaceMutationId,
   readOnly,
   onPendingChange,
-}: Omit<
-  EditableFileSurfaceProps,
-  | "resolvedTheme"
-  | "composerDraftTarget"
-  | "revealLine"
-  | "revealRequestId"
-  | "wordWrap"
-  | "onPostRender"
-  | "onEditorChange"
-> & {
-  threadRef: ScopedThreadRef;
-  readOnly: boolean;
-  workspaceMutationId: string | null;
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string;
+  readonly relativePath: string;
+  readonly contents: string;
+  readonly threadRef: ScopedThreadRef;
+  readonly readOnly: boolean;
+  readonly workspaceMutationId: string | null;
+  readonly onPendingChange: (relativePath: string, pending: boolean) => void;
 }) {
   const saveTarget = { environmentId, cwd, relativePath };
   useFileSaveSession(saveTarget, onPendingChange);
@@ -1305,7 +940,6 @@ function FilePreviewPanelContent({
   environmentId,
   cwd,
   projectName,
-  projectId,
   relativePath: requestedPath,
   attachment,
   onAttachFile,
@@ -1395,13 +1029,20 @@ function FilePreviewPanelContent({
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
-  const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
+  const [explorerOpen] = useState(initialExplorerOpen);
+  const explorerDock = useWorkspacePanelLayoutStore((state) => state.explorerDock);
+  const explorerWorkspaceOpen = useWorkspacePanelLayoutStore(
+    (state) => state.explorerWorkspaceOpen,
+  );
+  const explorerDetached = explorerDock === "workspace";
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
-  const showExplorer = shouldShowFileExplorer({
-    relativePath: previewPath,
-    explorerOpen,
-    attachmentOpen: attachment !== undefined,
-  });
+  const showExplorer =
+    !explorerDetached &&
+    shouldShowFileExplorer({
+      relativePath: previewPath,
+      explorerOpen,
+      attachmentOpen: attachment !== undefined,
+    });
   const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
     RENDER_MARKDOWN_STORAGE_KEY,
     false,
@@ -1512,24 +1153,15 @@ function FilePreviewPanelContent({
   });
   const isCopied = hasCopied && copiedPath === previewPath;
   const contentFocusRef = useRef<HTMLDivElement>(null);
-  const fileEditorRef = useRef<FileEditor | null>(null);
+  const focusMonacoRef = useRef<(() => void) | null>(null);
   const focusEditorFromContent = () => {
-    const editor = fileEditorRef.current;
-    if (!editor || document.activeElement !== contentFocusRef.current) return;
-    // Without a caret the editor focuses with no selection, so no caret shows and typing
-    // lands on whatever the browser selection held.
-    const hasCaret = Boolean(editor.getViewState().selections?.length);
-    editor.focus(
-      hasCaret
-        ? { preventScroll: true }
-        : { preventScroll: true, lineNumber: revealLine ?? "first-visible" },
-    );
+    if (document.activeElement !== contentFocusRef.current) return;
+    focusMonacoRef.current?.();
   };
-  const handleEditorChange = (editor: FileEditor | null) => {
-    fileEditorRef.current = editor;
+  const handleMonacoReady = useStableCallback((focus: () => void) => {
+    focusMonacoRef.current = focus;
     focusEditorFromContent();
-  };
-  const handleEditorChangeStable = useStableCallback(handleEditorChange);
+  });
   const focusEditorOnTreeRowClickOrEnter = (event: {
     nativeEvent: Event;
     altKey: boolean;
@@ -1638,18 +1270,6 @@ function FilePreviewPanelContent({
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A new path or trail re-renders the crumbs, and read access mounts them, so the current one scrolls back into view.
   }, [breadcrumbPath, breadcrumbTrail, canReadFiles]);
 
-  const toggleExplorer = () => {
-    setExplorerOpen((current) => {
-      const next = !current;
-      try {
-        setLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, next, Schema.Boolean);
-      } catch (error) {
-        console.error(error);
-      }
-      return next;
-    });
-  };
-
   const handleOpenInBrowser = () => {
     if (!canReadFiles || !canOperatePreview || !absolutePath || !environmentHttpBaseUrl) return;
     void (async () => {
@@ -1717,21 +1337,6 @@ function FilePreviewPanelContent({
               />
             </div>
           </ScrollArea>
-          {absolutePath &&
-          (environmentId === primaryEnvironmentId ||
-            environmentId === hostEnvironmentId ||
-            remoteOpenState.mode !== "local-exec") ? (
-            <OpenInPicker
-              environmentId={environmentId}
-              keybindings={keybindings}
-              availableEditors={availableEditors}
-              enableShortcut={openInShortcutEnabled}
-              openInCwd={absolutePath}
-              openInCwdIsFile={file.isFile}
-              compact
-              fileManagerAction={fileManagerAction}
-            />
-          ) : null}
           {showsRawText ? (
             <FileSurfaceAction
               label={wordWrap ? gt`Disable word wrap` : gt`Enable word wrap`}
@@ -1797,14 +1402,20 @@ function FilePreviewPanelContent({
           ) : null}
           {/* Document previews render their actions here instead of a second header row. */}
           <div ref={setDocumentActionsSlot} className="contents" />
-          {!isHostFile && previewPath !== null ? (
-            <FileSurfaceAction
-              label={explorerOpen ? gt`Hide file explorer` : gt`Show file explorer`}
-              pressed={explorerOpen}
-              onPress={toggleExplorer}
-            >
-              <FolderTree className="size-3.5" />
-            </FileSurfaceAction>
+          {absolutePath &&
+          (environmentId === primaryEnvironmentId ||
+            environmentId === hostEnvironmentId ||
+            remoteOpenState.mode !== "local-exec") ? (
+            <OpenInPicker
+              environmentId={environmentId}
+              keybindings={keybindings}
+              availableEditors={availableEditors}
+              enableShortcut={openInShortcutEnabled}
+              openInCwd={absolutePath}
+              openInCwdIsFile={file.isFile}
+              compact
+              fileManagerAction={fileManagerAction}
+            />
           ) : null}
         </div>
       ) : null}
@@ -1829,8 +1440,20 @@ function FilePreviewPanelContent({
           )}`}
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 overflow-hidden",
+          explorerDock === "left"
+            ? "flex-row-reverse"
+            : explorerDock === "bottom"
+              ? "flex-col"
+              : explorerDock === "top"
+                ? "flex-col-reverse"
+                : "flex-row",
+        )}
+      >
         <div
+          data-workspace-panel={previewPath ? "file-preview" : undefined}
           className={cn("min-w-0 flex-1 flex-col overflow-hidden", previewPath ? "flex" : "hidden")}
         >
           {mayOpenEditor ? (
@@ -2005,41 +1628,33 @@ function FilePreviewPanelContent({
                 truncated={file.data.truncated}
                 delimiter={tableDelimiter}
               />
-            ) : file.data.truncated ||
-              file.data.readOnly === true ||
-              isHostFile ||
-              !canWriteFiles ? (
-              <SourceFilePreview
-                key={`${threadRef.threadId}:${relativePath}`}
-                name={relativePath}
-                text={file.data.contents}
-                cacheKey={projectFileCacheKey(cwd, relativePath, file.data.contents)}
-                onPostRender={fileLineReveal("codeView")}
-                wordWrap={wordWrap}
-              />
             ) : (
-              <DiffWorkerPoolProvider>
-                <EditableFileSurface
-                  key={`${threadRef.threadId}:${relativePath}:${resolvedTheme}`}
-                  environmentId={environmentId}
-                  projectId={projectId}
-                  cwd={cwd}
-                  relativePath={relativePath}
-                  composerDraftTarget={composerDraftTarget}
-                  contents={file.data.contents}
-                  resolvedTheme={resolvedTheme}
-                  revealRequestId={revealRequestId}
-                  wordWrap={wordWrap}
-                  onPostRender={fileLineReveal("virtualizer")}
-                  onPendingChange={onPendingChange}
-                  onEditorChange={handleEditorChangeStable}
-                />
-              </DiffWorkerPoolProvider>
+              <MonacoCodeEditor
+                key={`${threadRef.threadId}:${relativePath}`}
+                environmentId={environmentId}
+                cwd={cwd}
+                relativePath={relativePath}
+                composerDraftTarget={composerDraftTarget}
+                contents={file.data.contents}
+                resolvedTheme={resolvedTheme}
+                readOnly={
+                  file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
+                }
+                revealLine={revealLine}
+                revealRequestId={revealRequestId}
+                wordWrap={wordWrap}
+                onPendingChange={onPendingChange}
+                onReady={handleMonacoReady}
+              />
             )
           ) : null}
         </div>
         {showExplorer ? (
-          <FileExplorerPane resizable={Boolean(previewPath)}>
+          <FileExplorerPane
+            resizable={Boolean(previewPath)}
+            side={explorerDock}
+            workspacePanelId="explorer"
+          >
             <div
               className="contents"
               onClick={focusEditorOnTreeRowClickOrEnter}
@@ -2053,6 +1668,13 @@ function FilePreviewPanelContent({
                 cwd={hostFolderPath ?? cwd}
                 projectName={hostFolderPath ?? projectName}
                 hostFolder={hostFolderPath !== null}
+                headerStart={
+                  <WorkspacePanelDragHandle
+                    panelId="explorer"
+                    label={gt`Drag Explorer panel`}
+                    className="hidden md:flex"
+                  />
+                }
                 selectedPath={
                   hostFolderPath === null
                     ? relativePath
@@ -2077,6 +1699,38 @@ function FilePreviewPanelContent({
               />
             </div>
           </FileExplorerPane>
+        ) : explorerDetached && !previewPath ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-xs text-muted-foreground">
+            <p>
+              {explorerWorkspaceOpen ? (
+                <T>Explorer is open in its own workspace pane.</T>
+              ) : (
+                <T>Explorer is detached from this panel.</T>
+              )}
+            </p>
+            <div className="flex items-center gap-2">
+              {!explorerWorkspaceOpen ? (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  onClick={() =>
+                    useWorkspacePanelLayoutStore.getState().setExplorerWorkspaceOpen(true)
+                  }
+                >
+                  <T>Show Explorer pane</T>
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => useWorkspacePanelLayoutStore.getState().setExplorerDock("right")}
+              >
+                <T>Dock Explorer here</T>
+              </Button>
+            </div>
+          </div>
         ) : null}
       </div>
     </div>

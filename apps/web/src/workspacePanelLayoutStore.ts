@@ -1,0 +1,445 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+
+import { resolveStorage } from "./lib/storage";
+import {
+  computeLayoutRects,
+  createDefaultLayoutTree,
+  decodeWorkspaceLayoutNode,
+  hasPanelInTree,
+  movePanelInTree,
+  pruneLayoutTree,
+  removePanelFromTree,
+  updateSplitRatio,
+  type ComputedWorkspaceLayout,
+  type DropZone,
+  type ExplorerDock,
+  type LayoutRect,
+  type TerminalDock,
+  type WorkspaceDropTargetId,
+  type WorkspaceLayoutNode,
+  type WorkspacePanelId,
+} from "./workspacePanelLayout";
+
+const WORKSPACE_PANEL_LAYOUT_STORAGE_KEY = "t3code:workspace-panel-layout:v1";
+const WORKSPACE_PANEL_LAYOUT_STORAGE_VERSION = 1;
+
+export interface WorkspacePanelDragState {
+  readonly panelId: WorkspacePanelId;
+  readonly pointerX: number;
+  readonly pointerY: number;
+  readonly targetId: WorkspaceDropTargetId | null;
+  readonly targetRect: LayoutRect | null;
+  readonly zone: DropZone | null;
+}
+
+export interface WorkspacePanelAvailability {
+  readonly isChatRoute: boolean;
+  readonly rightPanelVisible: boolean;
+  readonly rightPanelMaximized: boolean;
+  readonly explorerAvailable: boolean;
+  readonly terminalOpen: boolean;
+}
+
+const DEFAULT_AVAILABILITY: WorkspacePanelAvailability = {
+  isChatRoute: false,
+  rightPanelVisible: false,
+  rightPanelMaximized: false,
+  explorerAvailable: false,
+  terminalOpen: false,
+};
+
+const VALID_EXPLORER_DOCKS: ReadonlySet<string> = new Set<ExplorerDock>([
+  "right",
+  "left",
+  "top",
+  "bottom",
+  "workspace",
+]);
+
+const VALID_TERMINAL_DOCKS: ReadonlySet<string> = new Set<TerminalDock>(["drawer", "workspace"]);
+
+interface WorkspacePanelLayoutState {
+  tree: WorkspaceLayoutNode;
+  isCustomLayout: boolean;
+  isLayoutEditing: boolean;
+  explorerDock: ExplorerDock;
+  explorerWorkspaceOpen: boolean;
+  terminalDock: TerminalDock;
+  dragging: WorkspacePanelDragState | null;
+  availability: WorkspacePanelAvailability;
+  setLayoutEditing: (editing: boolean) => void;
+  confirmLayoutEditing: () => void;
+  startDrag: (panelId: WorkspacePanelId, pointerX: number, pointerY: number) => void;
+  updateDrag: (
+    pointerX: number,
+    pointerY: number,
+    targetId: WorkspaceDropTargetId | null,
+    targetRect: LayoutRect | null,
+    zone: DropZone | null,
+  ) => void;
+  commitDrag: () => void;
+  cancelDrag: () => void;
+  movePanel: (
+    sourcePanelId: WorkspacePanelId,
+    targetId: WorkspaceDropTargetId,
+    zone: DropZone,
+  ) => void;
+  setSplitRatio: (splitId: string, ratio: number) => void;
+  resetSplitRatio: (splitId: string) => void;
+  setExplorerDock: (dock: ExplorerDock) => void;
+  setExplorerWorkspaceOpen: (open: boolean) => void;
+  toggleExplorerWorkspaceOpen: () => void;
+  setTerminalDock: (dock: TerminalDock) => void;
+  setAvailability: (patch: Partial<WorkspacePanelAvailability>) => void;
+  resetLayout: () => void;
+}
+
+function decodePersistedState(persisted: unknown): {
+  tree: WorkspaceLayoutNode;
+  isCustomLayout: boolean;
+  explorerDock: ExplorerDock;
+  explorerWorkspaceOpen: boolean;
+  terminalDock: TerminalDock;
+} {
+  const fallback = {
+    tree: createDefaultLayoutTree(),
+    isCustomLayout: false,
+    explorerDock: "right" as ExplorerDock,
+    explorerWorkspaceOpen: false,
+    terminalDock: "drawer" as TerminalDock,
+  };
+  if (!persisted || typeof persisted !== "object") return fallback;
+  const record = persisted as Record<string, unknown>;
+  const decodedTree = decodeWorkspaceLayoutNode(record.tree);
+  const tree =
+    decodedTree &&
+    hasPanelInTree(decodedTree, "sidebar") &&
+    hasPanelInTree(decodedTree, "chat") &&
+    hasPanelInTree(decodedTree, "right-panel")
+      ? decodedTree
+      : createDefaultLayoutTree();
+  const explorerDock =
+    typeof record.explorerDock === "string" && VALID_EXPLORER_DOCKS.has(record.explorerDock)
+      ? (record.explorerDock as ExplorerDock)
+      : "right";
+  const explorerWorkspaceOpen =
+    explorerDock === "workspace" && record.explorerWorkspaceOpen === true;
+  const terminalDock =
+    typeof record.terminalDock === "string" && VALID_TERMINAL_DOCKS.has(record.terminalDock)
+      ? (record.terminalDock as TerminalDock)
+      : hasPanelInTree(tree, "terminal")
+        ? "workspace"
+        : "drawer";
+  const isCustomLayout =
+    record.isCustomLayout === true ||
+    explorerDock === "workspace" ||
+    terminalDock === "workspace" ||
+    hasPanelInTree(tree, "explorer") ||
+    hasPanelInTree(tree, "terminal");
+  return {
+    tree,
+    isCustomLayout,
+    explorerDock,
+    explorerWorkspaceOpen,
+    terminalDock,
+  };
+}
+
+export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
+  persist(
+    (set, get) => ({
+      tree: createDefaultLayoutTree(),
+      isCustomLayout: false,
+      isLayoutEditing: false,
+      explorerDock: "right",
+      explorerWorkspaceOpen: false,
+      terminalDock: "drawer",
+      dragging: null,
+      availability: DEFAULT_AVAILABILITY,
+
+      setLayoutEditing: (editing) =>
+        set((state) => ({
+          isLayoutEditing: editing,
+          ...(editing ? {} : { dragging: null }),
+          ...(state.isLayoutEditing === editing ? {} : {}),
+        })),
+
+      confirmLayoutEditing: () =>
+        set({
+          isLayoutEditing: false,
+          dragging: null,
+        }),
+
+      startDrag: (panelId, pointerX, pointerY) =>
+        set({
+          isLayoutEditing: true,
+          dragging: {
+            panelId,
+            pointerX,
+            pointerY,
+            targetId: null,
+            targetRect: null,
+            zone: null,
+          },
+        }),
+
+      updateDrag: (pointerX, pointerY, targetId, targetRect, zone) =>
+        set((state) => {
+          if (!state.dragging) return state;
+          return {
+            dragging: {
+              ...state.dragging,
+              pointerX,
+              pointerY,
+              targetId,
+              targetRect,
+              zone,
+            },
+          };
+        }),
+
+      commitDrag: () => {
+        const { dragging, movePanel } = get();
+        if (!dragging) return;
+        set({ dragging: null });
+        if (dragging.targetId === null || dragging.zone === null) return;
+        movePanel(dragging.panelId, dragging.targetId, dragging.zone);
+      },
+
+      cancelDrag: () => set({ dragging: null }),
+
+      movePanel: (sourcePanelId, targetId, zone) =>
+        set((state) => {
+          if (sourcePanelId === targetId) return state;
+
+          // Dropping Explorer onto the file preview docks it inside FilePreviewPanel on that edge.
+          if (sourcePanelId === "explorer" && targetId === "file-preview") {
+            const dock: Exclude<ExplorerDock, "workspace"> = zone === "center" ? "right" : zone;
+            const nextTree = removePanelFromTree(state.tree, "explorer") ?? state.tree;
+            return {
+              tree: nextTree,
+              explorerDock: dock,
+              explorerWorkspaceOpen: false,
+            };
+          }
+
+          if (targetId === "file-preview") {
+            // Non-explorer panels dropped on file-preview target the containing right-panel.
+            const nextTree = movePanelInTree(state.tree, sourcePanelId, "right-panel", zone);
+            return {
+              tree: nextTree,
+              isCustomLayout: true,
+              ...(sourcePanelId === "terminal" ? { terminalDock: "workspace" as const } : {}),
+            };
+          }
+
+          const baseTree =
+            targetId === "terminal" && !hasPanelInTree(state.tree, "terminal")
+              ? movePanelInTree(state.tree, "terminal", "chat", "bottom")
+              : state.tree;
+          const nextTree = movePanelInTree(baseTree, sourcePanelId, targetId, zone);
+          return {
+            tree: nextTree,
+            isCustomLayout: true,
+            ...(sourcePanelId === "explorer"
+              ? { explorerDock: "workspace" as const, explorerWorkspaceOpen: true }
+              : {}),
+            ...(sourcePanelId === "terminal" || targetId === "terminal"
+              ? { terminalDock: "workspace" as const }
+              : {}),
+          };
+        }),
+
+      setSplitRatio: (splitId, ratio) =>
+        set((state) => {
+          const nextTree = updateSplitRatio(state.tree, splitId, ratio);
+          return nextTree === state.tree ? state : { tree: nextTree, isCustomLayout: true };
+        }),
+
+      resetSplitRatio: (splitId) =>
+        set((state) => {
+          const nextTree = updateSplitRatio(state.tree, splitId, 0.5);
+          return nextTree === state.tree ? state : { tree: nextTree };
+        }),
+
+      setExplorerDock: (dock) =>
+        set((state) => {
+          if (dock === "workspace") {
+            const nextTree = hasPanelInTree(state.tree, "explorer")
+              ? state.tree
+              : movePanelInTree(state.tree, "explorer", "right-panel", "right");
+            return {
+              tree: nextTree,
+              isCustomLayout: true,
+              explorerDock: "workspace",
+              explorerWorkspaceOpen: true,
+            };
+          }
+          const nextTree = removePanelFromTree(state.tree, "explorer") ?? state.tree;
+          return {
+            tree: nextTree,
+            explorerDock: dock,
+            explorerWorkspaceOpen: false,
+          };
+        }),
+
+      setExplorerWorkspaceOpen: (open) =>
+        set((state) => {
+          if (open && state.explorerDock !== "workspace") {
+            return state;
+          }
+          return { explorerWorkspaceOpen: open };
+        }),
+
+      toggleExplorerWorkspaceOpen: () =>
+        set((state) => ({
+          explorerWorkspaceOpen: !state.explorerWorkspaceOpen,
+        })),
+
+      setTerminalDock: (dock) =>
+        set((state) => {
+          if (dock === "workspace") {
+            const nextTree = hasPanelInTree(state.tree, "terminal")
+              ? state.tree
+              : movePanelInTree(state.tree, "terminal", "chat", "bottom");
+            return {
+              tree: nextTree,
+              isCustomLayout: true,
+              terminalDock: "workspace",
+            };
+          }
+          const nextTree = removePanelFromTree(state.tree, "terminal") ?? state.tree;
+          return {
+            tree: nextTree,
+            terminalDock: "drawer",
+          };
+        }),
+
+      setAvailability: (patch) =>
+        set((state) => {
+          const next = { ...state.availability, ...patch };
+          if (
+            next.isChatRoute === state.availability.isChatRoute &&
+            next.rightPanelVisible === state.availability.rightPanelVisible &&
+            next.rightPanelMaximized === state.availability.rightPanelMaximized &&
+            next.explorerAvailable === state.availability.explorerAvailable &&
+            next.terminalOpen === state.availability.terminalOpen
+          ) {
+            return state;
+          }
+          return { availability: next };
+        }),
+
+      resetLayout: () =>
+        set({
+          tree: createDefaultLayoutTree(),
+          isCustomLayout: false,
+          isLayoutEditing: false,
+          explorerDock: "right",
+          explorerWorkspaceOpen: false,
+          terminalDock: "drawer",
+          dragging: null,
+        }),
+    }),
+    {
+      name: WORKSPACE_PANEL_LAYOUT_STORAGE_KEY,
+      version: WORKSPACE_PANEL_LAYOUT_STORAGE_VERSION,
+      storage: createJSONStorage(() =>
+        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
+      ),
+      partialize: (state) => ({
+        tree: state.tree,
+        isCustomLayout: state.isCustomLayout,
+        explorerDock: state.explorerDock,
+        explorerWorkspaceOpen: state.explorerWorkspaceOpen,
+        terminalDock: state.terminalDock,
+      }),
+      migrate: (persistedState) => decodePersistedState(persistedState),
+    },
+  ),
+);
+
+function resolveVisibleWorkspacePanels(input: {
+  readonly sidebarOpen: boolean;
+  readonly availability: WorkspacePanelAvailability;
+  readonly explorerDock: ExplorerDock;
+  readonly explorerWorkspaceOpen: boolean;
+  readonly terminalDock: TerminalDock;
+}): Set<WorkspacePanelId> {
+  const visible = new Set<WorkspacePanelId>();
+  if (input.sidebarOpen) visible.add("sidebar");
+  if (!input.availability.isChatRoute || !input.availability.rightPanelMaximized) {
+    visible.add("chat");
+  }
+  if (input.availability.isChatRoute && input.availability.rightPanelVisible) {
+    visible.add("right-panel");
+  }
+  if (
+    input.availability.isChatRoute &&
+    input.availability.explorerAvailable &&
+    input.explorerDock === "workspace" &&
+    input.explorerWorkspaceOpen &&
+    !input.availability.rightPanelMaximized
+  ) {
+    visible.add("explorer");
+  }
+  if (
+    input.availability.isChatRoute &&
+    input.availability.terminalOpen &&
+    input.terminalDock === "workspace" &&
+    !input.availability.rightPanelMaximized
+  ) {
+    visible.add("terminal");
+  }
+  return visible;
+}
+
+export function useComputedWorkspaceLayout(
+  sidebarOpen: boolean,
+  isMobile: boolean,
+): ComputedWorkspaceLayout & { readonly active: boolean; readonly isChatRoute: boolean } {
+  const tree = useWorkspacePanelLayoutStore((state) => state.tree);
+  const isCustomLayout = useWorkspacePanelLayoutStore((state) => state.isCustomLayout);
+  const explorerDock = useWorkspacePanelLayoutStore((state) => state.explorerDock);
+  const explorerWorkspaceOpen = useWorkspacePanelLayoutStore(
+    (state) => state.explorerWorkspaceOpen,
+  );
+  const terminalDock = useWorkspacePanelLayoutStore((state) => state.terminalDock);
+  const availability = useWorkspacePanelLayoutStore((state) => state.availability);
+
+  const active = !isMobile && isCustomLayout;
+  if (!active) {
+    return {
+      active: false,
+      isChatRoute: availability.isChatRoute,
+      panels: {},
+      dividers: [],
+    };
+  }
+  const visiblePanels = resolveVisibleWorkspacePanels({
+    sidebarOpen,
+    availability,
+    explorerDock,
+    explorerWorkspaceOpen,
+    terminalDock,
+  });
+  const pruned = pruneLayoutTree(tree, visiblePanels);
+  const layout = computeLayoutRects(pruned);
+  return {
+    active: true,
+    isChatRoute: availability.isChatRoute,
+    panels: layout.panels,
+    dividers: layout.dividers,
+  };
+}
+
+export function layoutRectToStyle(rect: LayoutRect | undefined): React.CSSProperties | undefined {
+  if (!rect) return undefined;
+  return {
+    left: `${rect.left}%`,
+    top: `${rect.top}%`,
+    width: `${rect.width}%`,
+    height: `${rect.height}%`,
+  };
+}

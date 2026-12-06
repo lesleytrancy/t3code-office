@@ -1676,6 +1676,66 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Checked MCP servers ", ["count"], " time"],
+        "other": ["Checked MCP servers ", ["count"], " times"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to check MCP servers ", ["count"], " time"],
+        "other": ["Tried to check MCP servers ", ["count"], " times"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Set up ", ["count"], " MCP server"],
+        "other": ["Set up ", ["count"], " MCP servers"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to set up ", ["count"], " MCP server"],
+        "other": ["Tried to set up ", ["count"], " MCP servers"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Removed ", ["count"], " MCP server"],
+        "other": ["Removed ", ["count"], " MCP servers"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to remove ", ["count"], " MCP server"],
+        "other": ["Tried to remove ", ["count"], " MCP servers"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -5211,6 +5271,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Listed MCP servers",
+        "declined": "Declined to list MCP servers",
+        "failed": "Failed to list MCP servers",
+        "inProgress": "Listing MCP servers",
+        "other": "Listing MCP servers",
+        "stopped": "Stopped listing MCP servers"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Set up an MCP server",
+        "declined": "Declined to set up an MCP server",
+        "failed": "Failed to set up an MCP server",
+        "inProgress": "Setting up an MCP server",
+        "other": "Setting up an MCP server",
+        "stopped": "Stopped setting up an MCP server"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Removed an MCP server",
+        "declined": "Declined to remove an MCP server",
+        "failed": "Failed to remove an MCP server",
+        "inProgress": "Removing an MCP server",
+        "other": "Removing an MCP server",
+        "stopped": "Stopped removing an MCP server"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -5640,6 +5742,9 @@
   "4dd1e2dd1d52ded5": "Update environment preferences",
   "ed540e076c53684e": "Read themes",
   "d2adc348f98c2ee6": "Set the theme",
+  "97c5edf5963a188d": "List MCP servers",
+  "eb9a5eca00ab1289": "Set up an MCP server",
+  "8c543c73a3b7c3f5": "Remove an MCP server",
   "5d0073f8f89c6872": "Launch a project thread",
   "4409a4deca3eda41": "List projects",
   "f9e808763f69d497": "Read a project",
@@ -6362,6 +6467,7 @@
   "04c97ae61f290b83": "Side chats start after the first message.",
   "48b6684ebd5e0190": "Available once the thread's worktree is set up.",
   "f8abce94738017ae": "Failed to compact context.",
+  "b5c3bd0f05b3cde3": "The chat isn't ready to accept input right now.",
   "a4207f6bc2774754": [
     [
       "count",
@@ -6372,6 +6478,7 @@
       }
     ]
   ],
+  "184a5542edc077b9": "Drag Chat panel",
   "e45dcf348dd8213e": "This connection cannot change threads.",
   "4cf9f622f256004d": "Workspace folder missing",
   "4a57287a5c4bd4c6": "Preparing machine",
@@ -6379,6 +6486,7 @@
   "5fe8a6634a3529f6": "Sending feedback",
   "67a503b54c93e830": "Messages loading",
   "1d71de619ed453a1": "Preparing worktree",
+  "0474ff59cd1556b5": "Drag Terminal panel",
   "14e47f82040ceff1": "Clipboard API is unavailable while copying command.",
   "fe23c9028563a843": "Failed to copy command to the clipboard.",
   "53aa3165c34a2082": "Copy command",
@@ -7481,6 +7589,7 @@
   "fc132d5a92ccc858": "Close all",
   "b45794e76c7f37f1": ["Workspace panel: ", ["title"]],
   "d9175a848697d7aa": "Workspace panel",
+  "a257500f317ec24d": "Drag Right panel",
   "e11629372e332e53": "Add panel surface",
   "eb2279b8e7b7659f": "Scroll panel tabs",
   "0a4d897ac2f3206b": "Scroll tabs left",
@@ -8153,6 +8262,23 @@
   "cbbd08753f9cc234": ["Close Terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Close Terminal",
   "9b1326a11cfe3308": "No terminal sessions for this thread yet.",
+  "4447cef26eef2194": "Drag to move or split panel",
+  "009cca2f3dd7fb4d": "Chat",
+  "333740de16d72e06": "Right panel",
+  "7d9dcb1a9ba3c611": "Explorer",
+  "48662002927657f2": "Dock Explorer left",
+  "a9b403e1bf1160bf": "Dock Explorer right",
+  "e753908b71974fe8": "Dock Explorer top",
+  "b6be149318bed6c3": "Dock Explorer bottom",
+  "cf4fba1d11daadae": "Dock Explorer",
+  "20c069b809e4e583": "Split left",
+  "d51abfdfc9026b8f": "Split right",
+  "97bb7c0294da50ab": "Split top",
+  "48722386fc214bc0": "Split bottom",
+  "06441fc1d33cf4cc": "Swap panels",
+  "dd0dc30f2eb6c668": "Resize horizontal split",
+  "0b4516862951718b": "Resize vertical split",
+  "3668aa668ea6e47a": "Reset panel layout",
   "f49a87f1d9610d58": "Runs when a worktree thread starts, and when its folder is restored",
   "98afc858aabb8604": "Runs when a thread's worktree is removed",
   "7e8476e7306acabe": "Let this project run its worktree commands?",
@@ -9745,8 +9871,10 @@
     },
     " app"
   ],
-  "03266c0790a8be16": ["Signed in to ", ["server"]],
   "247271111f0b1553": ["Sign in to ", ["server"]],
+  "03266c0790a8be16": ["Signed in to ", ["server"]],
+  "f52e87345a345e4a": [["server"], " needs a sign-in in T3 Code"],
+  "40444c5493b45927": "The agent needs this sign-in to use the server. You'll finish it in your browser.",
   "8aecbd38f1facf71": "Approve access in your browser. It then opens a page that may not load: copy that page's address and paste it here.",
   "2281dc87b05d4a4c": "Starting the sign-in…",
   "f91296e641fed934": "Open sign-in page",
@@ -9896,16 +10024,15 @@
   "cdda050d769e26c1": "Toggle thread details panel",
   "635f510f4af6bde9": ["Toggle thread details (", ["shortcut"], ")"],
   "5dbd0ec36daececc": "Toggle thread details",
-  "767a05d136c8f38e": ["Toggle terminal drawer (", ["shortcut"], ")"],
-  "9d058a18b3bf4322": "Toggle terminal drawer",
-  "69605e01d600b453": "Terminal drawer is unavailable",
-  "c8931991393ed6ef": ["Toggle right panel (", ["shortcut"], ")"],
-  "b2ee4206eda4da66": "Toggle right panel",
-  "43d344f85cc9b2ba": "Right panel is unavailable",
+  "cc818b9c04ff70a3": "Panels",
   "38e8614f6df6aa4e": "Restore panel size",
   "c49793ad30124210": "Maximize panel",
   "624adfca6a962529": ["Restore panel size (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Maximize panel (", ["shortcut"], ")"],
+  "7c557a41a41a1ebf": "Panels",
+  "f70cec3a7a3897ac": "Click to toggle or drag onto workspace",
+  "c8670ee8af967ae2": "Arrange panels",
+  "f37445c93f099886": "Reset layout",
   "6235ffd3f9e6e53e": "Clipboard API is unavailable while copying plan.",
   "b2087513c8c98673": "Failed to copy plan to the clipboard.",
   "4ec45d8f95fdcfe2": "Could not copy plan",
@@ -11994,19 +12121,67 @@
   "b1ea9792207b9ce6": "Refresh workspace files",
   "56d3f4a265db57b9": "Refreshing…",
   "17b6d4a362afabc4": "Refresh files",
+  "22d088b1cb837a36": "Search files or text",
   "3e7ac644de5ef747": "Search files",
+  "7396d44bd1e6a2d7": "Clear search",
+  "add8167a1410648f": "Match case",
+  "461ee89588d5a7df": "Match whole word",
+  "d4e4b2126eba7df0": "Use regular expression",
+  "94d24f4a696aa2ac": "Enter a valid relative name without \"..\" segments.",
+  "820f0f2ded04df7c": "Failed to create file.",
+  "743f5c1f5aeaf31d": "Failed to create folder.",
+  "79f0616f6164fbbb": "Failed to rename.",
+  "b7864501d04edd66": [
+    "Delete folder \"",
+    ["label"],
+    "\"?\nThis will permanently delete \"",
+    ["path"],
+    "\" and all of its contents."
+  ],
+  "6871f45a2eee7513": [
+    "Delete file \"",
+    ["label"],
+    "\"?\nThis will permanently delete \"",
+    ["path"],
+    "\"."
+  ],
+  "311775c11e96c9af": [
+    "Delete ",
+    ["count"],
+    " selected items?\nThis will permanently delete them from disk."
+  ],
+  "dbf59fba35637b42": "Failed to delete",
+  "dd9a4ede042a6961": ["Failed to move \"", ["name"], "\""],
+  "2931df1b10035bbe": ["Failed to copy \"", ["name"], "\""],
+  "968771392c0db518": ["Failed to paste \"", ["name"], "\""],
+  "45b49671941dadfc": "Added 1 file to workspace",
+  "574849bce45ae12a": ["Added ", ["count"], " files to workspace"],
+  "2c7cfcbcb06c1c94": ["Could not import ", ["count"], " item(s)"],
+  "37724f85b88291d2": "New file…",
+  "eaae62c59e280f49": "New folder…",
   "c505637f45050dc1": "Open preview",
+  "a27a48577bf1f0b5": "Cut",
   "9b06e8601b5b3727": "Copy mention",
-  "b0e67819483ba238": "Failed to copy mention",
+  "73d28359cd450c43": "Rename…",
+  "dda0b75fc5854fda": "Delete",
+  "a648ff3ea5ccb1f3": "Could not copy",
   "95acc5776c80a51d": "Open a chat for this project and try again.",
-  "b5c3bd0f05b3cde3": "The chat isn't ready to accept input right now.",
-  "da538f16f19de0d3": "Loading…",
-  "4a60f865b23293c1": ["Search ", ["projectName"], " files"],
+  "478e06525f08b013": "New file path",
+  "f89754d2a042aa58": "New folder path",
+  "a879a497062ad0f7": "filename.ts",
+  "be3098ccacbc33da": "folder-name",
+  "423bf0fb5c489b8d": "Confirm",
+  "8e999a3e77c6d9cc": "New file",
+  "b746ff89419e03ef": "New folder",
+  "373818d0062e9b7c": ["Search ", ["projectName"], " files and contents"],
   "2a318dcf1e4415f9": [["error"], " Click to retry."],
   "2610f6db57c5e312": [["projectName"], " files"],
+  "90e4a883879b910f": "New name",
+  "87cdf1594c1d940e": "Searching…",
+  "6653d94c0c1217fe": "No matching files or text.",
+  "33921e48378756b5": "Matches in files",
   "bb60a3700a8053c6": "More matches available. Refine your search.",
   "ffe1f2305d0a274d": "Loading files…",
-  "723d88a5fa7e2fdd": "No matching files.",
   "4f35510f82831e79": "File explorer",
   "6e121d73fc197357": "Resize file explorer",
   "d4f11bddd5433567": "File password",
@@ -12014,8 +12189,6 @@
   "7cf00bd57f039338": "File",
   "d78cfeb7477ba03b": "This connection cannot read host files.",
   "9fff0b93f46f5dc7": "Open file in preview browser",
-  "66d2a0e6e11d4d16": "Hide file explorer",
-  "7d27e8133c7cd702": "Show file explorer",
   "9e2ee18abaf3ec2a": [
     [
       "count",
@@ -12027,6 +12200,7 @@
     ]
   ],
   "f63fb71a692af97e": "File contents",
+  "b7423201e987ae15": "Drag Explorer panel",
   "ae286e68c57057fb": "Could not read file",
   "ef170ae189520528": "Unable to load file preview.",
   "bc03e11dd5872fd5": "Unable to load workspace image.",
@@ -12057,6 +12231,10 @@
     },
     ". Check the link's path or locate the file in Files."
   ],
+  "88d9a0bb9b954155": "Explorer is open in its own workspace pane.",
+  "f6b4eb818ce0c6d5": "Explorer is detached from this panel.",
+  "c4b6ff0c01d90cb3": "Show Explorer pane",
+  "40a002e2b1e9a8a1": "Dock Explorer here",
   "a88409ec4e4a99a3": "The font could not be loaded.",
   "e57f07999371a29c": "Font previews are limited to 10 MB.",
   "2e6b284aee404f34": "The font is unavailable.",
@@ -12086,6 +12264,7 @@
   "b75105bef8f564a4": "Showing the first 1,024 columns. Source and Save retain every column.",
   "2a6e1b1f209c3888": "This file is empty.",
   "192fc79eb3b5b2cb": "This diagram contains resource URLs, markup, node metadata, or custom configuration. Show Mermaid source to inspect it safely.",
+  "2000b5bffbdf7ad5": "Add selection to chat",
   "3de9550c8b6d41f4": [
     [
       "count",
@@ -12189,11 +12368,12 @@
   "21737fd15a710fa9": "Open file",
   "25a3381da355603a": "Search files…",
   "12e0b17270235916": "Open a project to search its files.",
+  "25aca128ffd02f5a": "Close Explorer panel",
+  "8b8779b150de602f": "Explorer",
   "6717e2e8af697d48": "Image decoding cancelled.",
   "3923e90b159dc12f": "This image took too long to decode.",
   "2f6d3ddf55da6c24": "Could not load the image decoder.",
   "a807787449ddd55c": "Could not decode this image.",
-  "59543fcececb5132": ["L", ["start"], " to L", ["end"]],
   "edd2ca03885c8c63": "The path is a directory or special file, not a regular file.",
   "a2351e890e06560d": "The file is binary and cannot be displayed as text.",
   "2926a1b785e6fa61": "The requested path is outside the workspace.",
@@ -12540,7 +12720,6 @@
   "381072ded9878d44": "Back to commands",
   "8b94317e9609dcb6": "Back to one click",
   "554b98a7e91a5d4a": ["Run these where ", ["app"], " runs."],
-  "a648ff3ea5ccb1f3": "Could not copy",
   "93669c27085bcbad": "Use Set up another way.",
   "f3eaa973466fdb02": ["Open ", ["app"]],
   "2318930b1aa30de3": ["Get ", ["app"]],
@@ -15110,9 +15289,6 @@
   "095a31bac63ac346": "Unable to update the thread pull request",
   "8ea93270a64cab1d": "Search project contents…",
   "3a69e037cacc240b": ["Search file contents in ", ["project"]],
-  "add8167a1410648f": "Match case",
-  "461ee89588d5a7df": "Match whole word",
-  "d4e4b2126eba7df0": "Use regular expression",
   "fdf7427f8ae3ab9f": ["Search in ", ["project"]],
   "b22081731a91c44d": [
     ["results"],
@@ -15154,7 +15330,6 @@
   "3f7cc599f76d9a2b": "Checking file access…",
   "1dba319be363366f": "No results found.",
   "c1e21a2592faaa88": "Type to search across your project.",
-  "87cdf1594c1d940e": "Searching…",
   "131f2af2717d2232": "Invalid regular expression",
   "c9da72a875e4c67b": "Clipboard API is unavailable while copying version.",
   "739ae9d3715dd287": "Failed to copy version to the clipboard.",
@@ -16105,6 +16280,7 @@
   "ceb45e2895196b36": ["Exposed on all interfaces. Pairing links use ", ["host"], "."],
   "366db3049be070cc": "Exposed on all interfaces.",
   "e296d3b314d1ec4c": "Limited to this machine.",
+  "da538f16f19de0d3": "Loading…",
   "792ac45bbfe850bd": "This connection cannot view or change network exposure.",
   "95fdc73f6ac30759": "Remote access is already configured. Change network exposure where the server starts.",
   "a85d67300d52c648": "Only this machine can connect. Restart with a non-loopback host for remote pairing.",
@@ -17074,6 +17250,8 @@
   "bb45f1f3e73b1a88": "Mixed",
   "1fdf38562bbcf86e": "Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.",
   "ab8c13ed56c1c28b": "Suggest next prompt",
+  "4674823505f89562": "Agents reach HTTP MCP servers through T3 Code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
+  "889c35cc22f62748": "MCP gateway",
   "a9a30551ce8c448f": "Simlock device hosts",
   "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
   "eaa192350a5a77de": "Fast worktree checkout",
@@ -17258,6 +17436,60 @@
   "e23483a27292247a": "T3 Code will restart and start running a server on this computer again.",
   "ad4c0dc7cb149010": "Restart and turn off",
   "6cf55bab5d92fa90": "Restart and turn on",
+  "46d479d1b152442f": ["Saved ", ["server"]],
+  "d4a54e392cc7b9aa": ["Added ", ["server"]],
+  "f59c4eab59b5c8dd": "Add an MCP server",
+  "d3262164682ff1f5": ["Edit ", ["server"]],
+  "66436082d2f0231b": ["Add ", ["server"], " to T3 Code"],
+  "8c7e8e15a62e2dea": "How T3 Code reaches it",
+  "b9c4c7d3dfe7987e": "Client registration",
+  "e97d4e7821636f8b": "Saved. Type to replace it.",
+  "29dd981bf838aad1": "Only if the client has one",
+  "a09e9567c6f08d66": ["T3 Code doesn't keep these settings: ", ["settings"], "."],
+  "be21b2f58d2e4c60": "Header name",
+  "1894118c5ac15892": "Variable name",
+  "3bcdb4aa83c99ebf": "Value",
+  "427ae6ae4b00ea39": ["Value of header ", ["name"]],
+  "9d81377ebcc1ad8c": ["Value of ", ["name"]],
+  "305dbd9eab931373": "Remove header",
+  "a8f1086a51ee475d": "Remove variable",
+  "6c0859dc1af3b156": "Every agent gets it from T3 Code. The agent's own config stays as it is.",
+  "c6441dec648218e1": "Every agent in this environment gets it.",
+  "dc634d8a4725cea7": "URL",
+  "4b38d6d240fa28ea": "Arguments, one per line",
+  "6447d18e36447191": "Headers",
+  "9cdd790f59a62a8e": "Environment variables",
+  "c9ecf66bcd100d79": "Add header",
+  "68a76cecbc1e0b6d": "Add variable",
+  "51084dc8b78ed141": [
+    "Write ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "${NAME}"
+    },
+    " to read a value from the environment's variables instead of saving it here."
+  ],
+  "8bc4b2121710b2ea": "Client registration",
+  "5f35cdb6701a255d": "Automatic",
+  "503855211a14e0ae": "Manual",
+  "f119b08bc6441449": "Use a client you registered with the server, for servers such as Google's that don't let T3 Code register one.",
+  "86e96d05466345ab": "T3 Code registers a client itself when the server signs in with OAuth and allows it.",
+  "43c1f0f9ff920a00": "Client ID",
+  "c684ff9c409fc8c0": "Client secret",
+  "2645be659a9140fb": "Issuer, if not the server's own",
+  "7cdd2d273988c65d": "Token endpoint, if not on the issuer's address",
+  "27b44316eab62b46": "Add server",
+  "47ad995f980033f7": "T3 Code already has a server with this name.",
+  "d5ae1220fef464ca": "Use lowercase letters, digits, - and _, starting with a letter.",
+  "b8f689eb90bde889": "Enter the command that starts the server.",
+  "5997d8db800cf069": "Enter the server's URL.",
+  "eed34bc76fe74838": "Enter an http:// or https:// URL.",
+  "7c9b0b2119661b39": "Enter the client ID you registered.",
+  "c2ac0eee8da337ef": "Give it a name without spaces.",
+  "25a4a012dd886310": "This name is already used above.",
+  "00d8e3b4b0df9b81": "Enter a value, or remove it.",
+  "5528dc2da8d80128": "Secret",
   "cf6dd5eb5d624b4b": "Microphones, preferred first",
   "77ed3a8ee4c895f3": ["Move ", ["name"], " up"],
   "efea9381e4240de0": ["Move ", ["name"], " down"],
@@ -17642,7 +17874,6 @@
   "35ec87449559ba42": "Setup",
   "7785b9c923092c58": "Runtime",
   "245c4473a9c5c88f": "Models",
-  "68a76cecbc1e0b6d": "Add variable",
   "e141c49816ed7a1f": "Overridden for this project",
   "efdd729d1ffcfa07": [
     "Authenticated as",
@@ -20097,6 +20328,45 @@
   "101fae6e491fcc9e": "Appended to the prompt for new and regenerated thread titles.",
   "c8d5543577ecec87": "Reset thread title instructions to default",
   "4a1a459e284d0d3e": "Keep titles to a few words. Lead with the main subject.",
+  "66029954dc3532cb": "MCP servers",
+  "f0636125267e255b": ["Couldn't sign out of ", ["server"]],
+  "7f29049c25857579": ["Signed out of ", ["server"]],
+  "50c4ca8304c74866": ["Couldn't remove ", ["server"]],
+  "e63d54d19bfab6c5": ["Removed ", ["server"]],
+  "3945df5ce3096fc9": ["Sign out of ", ["server"]],
+  "ca1bdac0c5379462": ["Check ", ["server"], " again"],
+  "4f9386d0bebc066a": ["More for ", ["server"]],
+  "68175de4e6df4d1d": ["Remove ", ["server"], "?"],
+  "ed16b7112186fcee": "Found in your agents",
+  "ac0e43322ffe0fa7": "Show servers from",
+  "7146ffd6532f52e0": ["Already in T3 Code. From ", ["agents"], "."],
+  "2df577e0378886e8": ["Uses SSE, which T3 Code doesn't support. From ", ["agents"], "."],
+  "79f1be4f3baf28e9": ["From ", ["agents"], "."],
+  "d7bf7c4fdd617190": "Checking your MCP servers…",
+  "0b5843cf39b250c2": "Couldn't check your MCP servers",
+  "91024f68f8908901": "No MCP servers",
+  "cdbde8a55afbeccc": "Add one here, or from the servers your agents use below.",
+  "ce3e67b64d87bb9c": "Signing out…",
+  "b8754f7527d78d38": "Agents stop getting it from T3 Code, and T3 Code signs out of it.",
+  "e1c877654d08f0ac": "Agents stop getting it from T3 Code.",
+  "e9527838e38b52d1": "Turned off in settings. T3 Code still holds its sign-in.",
+  "3c68f10b11e4853c": "Turned off in settings.",
+  "17362e8085667426": "Runs on this machine; agents start it themselves.",
+  "03e5beb5c9f04c32": "Plain HTTP to another machine; T3 Code won't send it a sign-in.",
+  "473f599abfbde3ca": "Signed in. Turn on Labs → MCP gateway for agents to use it.",
+  "541922f7002fad01": "Turn on Labs → MCP gateway to sign in here.",
+  "3813b5c58b2276b0": "Signed in. Every agent reaches it through T3 Code.",
+  "b693502ec1a40dde": "Signs in with OAuth. Sign in once and every agent can use it.",
+  "42c76af5160f47ba": "Couldn't reach it to check for a sign-in.",
+  "eda816c2b93ad4bc": "Uses the headers set here. Every agent gets it.",
+  "881e38e7ede78c94": "Needs no sign-in. Every agent gets it.",
+  "a50daba49bf3deeb": "Servers your agents load from their own configs. Add one to T3 Code and every agent gets it, with one sign-in kept by T3 Code. The agent's own config stays as it is.",
+  "7d15dc75ec276b91": "Reading your agents' configs…",
+  "14f96c8b70800339": "Couldn't read your agents' configs",
+  "afa0931235ed3081": "No MCP servers found",
+  "4002187b09b9de57": "None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config.",
+  "3a47c1420ef44a91": "All agents",
+  "11d647aba8edc375": "Add to T3 Code",
   "885c3f0f158e54e3": "System monospace",
   "fcb3d30a4941a9ff": "Reset interface font to default",
   "cd06083d34011f56": "Everything outside code blocks and the terminal.",
@@ -20455,10 +20725,10 @@
   "a1b1741582304d10": "This project has no checkout on this environment.",
   "0ece23c84a555473": "This checkout's environment is no longer available.",
   "236a3358c0e50ed0": "General",
-  "009cca2f3dd7fb4d": "Chat",
   "057b5e3a90013be0": "Diffs & pull requests",
   "6cc80e231e32f6d3": "Keybindings",
   "c1d65ff684515b18": "Scheduled tasks",
+  "6d094f19f872ffda": "Tools",
   "d539069ef50b4453": "Source control & issues",
   "e3c934558953f8ae": "Sharing & access",
   "cb42df13dee0dc91": "Secrets",
@@ -20525,6 +20795,7 @@
   "250a9fc4b7e8bbda": "beta workflow durable runs automation steps schedule webhook folder",
   "ad9c3407cab83d7a": "workflow history retention delete old skipped runs webhook",
   "7e4e0b984dd8e00d": "beta tab autocomplete predict next message claude codex ghost text",
+  "68cb5aca87d53d1d": "beta mcp server gateway sign in oauth token claude codex connector proxy",
   "6c09c8eca7fa5da8": "Simlock device hosts (alpha)",
   "f64cfb78d6194173": "beta alpha simlock callstack simulator emulator ios android pool lease gateway",
   "53893f6abff70b43": "beta fast worktree checkout clone apfs copy-on-write cache macos speed",
@@ -20611,6 +20882,8 @@
   "4789486105d5b4aa": "model api api key openai openrouter anthropic ollama lm studio custom endpoint base url thread titles commit messages",
   "ba742ef27be1950e": "Health check interval",
   "17705d2a5c2f4986": "refresh availability versions auth state models background probes seconds off",
+  "d0a704131bf21945": "tools mcp server add edit remove sign in sign out oauth gateway connector token revoke",
+  "152ac21fae301582": "import mcp servers claude codex grok cursor kiro antigravity config",
   "9218dce2812c9f0d": "allow disable enable open drive preview tools sessions project override",
   "81aca3de1b2118ca": "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway local simulators",
   "13af20be1cca2a7e": "Agents can use devices",
@@ -20729,6 +21002,7 @@
   "a294d1740aa48375": "Press shortcut…",
   "9648647691fbd9e4": "Change shortcut",
   "5d79960ab601b701": "Choose shortcut",
+  "03518eee5a3fff3b": "Drag Threads panel",
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
   "18600b36873c0a35": "T3 Code home",
@@ -21313,6 +21587,8 @@
     " again from the update button."
   ],
   "9e415f0ae5ad30e1": "Provider update interrupted",
+  "35f9cb04fe720359": "Close Terminal panel",
+  "b0e84e35de44a0c3": "Terminal",
   "aed147971ae54e39": "Failed to copy",
   "6f1987ad33d55517": [["label"], " saturation and brightness"],
   "7370efcc114209eb": [["label"], " saturation"],
@@ -22237,210 +22513,5 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide",
-  "4674823505f89562": "Agents reach HTTP MCP servers through T3 Code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
-  "889c35cc22f62748": "MCP gateway",
-  "68cb5aca87d53d1d": "beta mcp server gateway sign in oauth token claude codex connector proxy",
-  "f0636125267e255b": ["Couldn't sign out of ", ["server"]],
-  "7f29049c25857579": ["Signed out of ", ["server"]],
-  "3945df5ce3096fc9": ["Sign out of ", ["server"]],
-  "d7bf7c4fdd617190": "Checking your MCP servers…",
-  "0b5843cf39b250c2": "Couldn't check your MCP servers",
-  "91024f68f8908901": "No MCP servers",
-  "ce3e67b64d87bb9c": "Signing out…",
-  "17362e8085667426": "Runs on this machine; agents start it themselves.",
-  "03e5beb5c9f04c32": "Plain HTTP to another machine; T3 Code won't send it a sign-in.",
-  "473f599abfbde3ca": "Signed in. Turn on Labs → MCP gateway for agents to use it.",
-  "541922f7002fad01": "Turn on Labs → MCP gateway to sign in here.",
-  "6d094f19f872ffda": "Tools",
-  "e9527838e38b52d1": "Turned off in settings. T3 Code still holds its sign-in.",
-  "3c68f10b11e4853c": "Turned off in settings.",
-  "46d479d1b152442f": ["Saved ", ["server"]],
-  "d4a54e392cc7b9aa": ["Added ", ["server"]],
-  "f59c4eab59b5c8dd": "Add an MCP server",
-  "d3262164682ff1f5": ["Edit ", ["server"]],
-  "66436082d2f0231b": ["Add ", ["server"], " to T3 Code"],
-  "8c7e8e15a62e2dea": "How T3 Code reaches it",
-  "a09e9567c6f08d66": ["T3 Code doesn't keep these settings: ", ["settings"], "."],
-  "be21b2f58d2e4c60": "Header name",
-  "1894118c5ac15892": "Variable name",
-  "e97d4e7821636f8b": "Saved. Type to replace it.",
-  "3bcdb4aa83c99ebf": "Value",
-  "427ae6ae4b00ea39": ["Value of header ", ["name"]],
-  "9d81377ebcc1ad8c": ["Value of ", ["name"]],
-  "305dbd9eab931373": "Remove header",
-  "a8f1086a51ee475d": "Remove variable",
-  "6c0859dc1af3b156": "Every agent gets it from T3 Code. The agent's own config stays as it is.",
-  "c6441dec648218e1": "Every agent in this environment gets it.",
-  "dc634d8a4725cea7": "URL",
-  "4b38d6d240fa28ea": "Arguments, one per line",
-  "6447d18e36447191": "Headers",
-  "9cdd790f59a62a8e": "Environment variables",
-  "c9ecf66bcd100d79": "Add header",
-  "51084dc8b78ed141": [
-    "Write ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "${NAME}"
-    },
-    " to read a value from the environment's variables instead of saving it here."
-  ],
-  "27b44316eab62b46": "Add server",
-  "47ad995f980033f7": "T3 Code already has a server with this name.",
-  "d5ae1220fef464ca": "Use lowercase letters, digits, - and _, starting with a letter.",
-  "b8f689eb90bde889": "Enter the command that starts the server.",
-  "5997d8db800cf069": "Enter the server's URL.",
-  "eed34bc76fe74838": "Enter an http:// or https:// URL.",
-  "c2ac0eee8da337ef": "Give it a name without spaces.",
-  "25a4a012dd886310": "This name is already used above.",
-  "00d8e3b4b0df9b81": "Enter a value, or remove it.",
-  "5528dc2da8d80128": "Secret",
-  "66029954dc3532cb": "MCP servers",
-  "ed16b7112186fcee": "Found in your agents",
-  "50c4ca8304c74866": ["Couldn't remove ", ["server"]],
-  "e63d54d19bfab6c5": ["Removed ", ["server"]],
-  "4f9386d0bebc066a": ["More for ", ["server"]],
-  "68175de4e6df4d1d": ["Remove ", ["server"], "?"],
-  "7146ffd6532f52e0": ["Already in T3 Code. From ", ["agents"], "."],
-  "2df577e0378886e8": ["Uses SSE, which T3 Code doesn't support. From ", ["agents"], "."],
-  "79f1be4f3baf28e9": ["From ", ["agents"], "."],
-  "cdbde8a55afbeccc": "Add one here, or from the servers your agents use below.",
-  "b8754f7527d78d38": "Agents stop getting it from T3 Code, and T3 Code signs out of it.",
-  "e1c877654d08f0ac": "Agents stop getting it from T3 Code.",
-  "7d15dc75ec276b91": "Reading your agents' configs…",
-  "14f96c8b70800339": "Couldn't read your agents' configs",
-  "afa0931235ed3081": "No MCP servers found",
-  "4002187b09b9de57": "None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config.",
-  "11d647aba8edc375": "Add to T3 Code",
-  "d0a704131bf21945": "tools mcp server add edit remove sign in sign out oauth gateway connector token revoke",
-  "152ac21fae301582": "import mcp servers claude codex grok cursor kiro antigravity config",
-  "ca1bdac0c5379462": ["Check ", ["server"], " again"],
-  "3813b5c58b2276b0": "Signed in. Every agent reaches it through T3 Code.",
-  "b693502ec1a40dde": "Signs in with OAuth. Sign in once and every agent can use it.",
-  "42c76af5160f47ba": "Couldn't reach it to check for a sign-in.",
-  "eda816c2b93ad4bc": "Uses the headers set here. Every agent gets it.",
-  "881e38e7ede78c94": "Needs no sign-in. Every agent gets it.",
-  "29dd981bf838aad1": "Only if the client has one",
-  "43c1f0f9ff920a00": "Client ID",
-  "c684ff9c409fc8c0": "Client secret",
-  "2645be659a9140fb": "Issuer, if not the server's own",
-  "7cdd2d273988c65d": "Token endpoint, if not on the issuer's address",
-  "7c9b0b2119661b39": "Enter the client ID you registered.",
-  "b9c4c7d3dfe7987e": "Client registration",
-  "8bc4b2121710b2ea": "Client registration",
-  "5f35cdb6701a255d": "Automatic",
-  "503855211a14e0ae": "Manual",
-  "f119b08bc6441449": "Use a client you registered with the server, for servers such as Google's that don't let T3 Code register one.",
-  "86e96d05466345ab": "T3 Code registers a client itself when the server signs in with OAuth and allows it.",
-  "ac0e43322ffe0fa7": "Show servers from",
-  "a50daba49bf3deeb": "Servers your agents load from their own configs. Add one to T3 Code and every agent gets it, with one sign-in kept by T3 Code. The agent's own config stays as it is.",
-  "3a47c1420ef44a91": "All agents",
-  "40444c5493b45927": "The agent needs this sign-in to use the server. You'll finish it in your browser.",
-  "f52e87345a345e4a": [["server"], " needs a sign-in in T3 Code"],
-  "8c543c73a3b7c3f5": "Remove an MCP server",
-  "97c5edf5963a188d": "List MCP servers",
-  "aef5df95b3f3c660": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Checked MCP servers ", ["count"], " time"],
-        "other": ["Checked MCP servers ", ["count"], " times"]
-      }
-    ]
-  ],
-  "51963f5d0bd9ccdf": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Listed MCP servers",
-        "declined": "Declined to list MCP servers",
-        "failed": "Failed to list MCP servers",
-        "inProgress": "Listing MCP servers",
-        "other": "Listing MCP servers",
-        "stopped": "Stopped listing MCP servers"
-      }
-    ]
-  ],
-  "b4bd920198f2446f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Removed ", ["count"], " MCP server"],
-        "other": ["Removed ", ["count"], " MCP servers"]
-      }
-    ]
-  ],
-  "eb9a5eca00ab1289": "Set up an MCP server",
-  "e6cda34a73899236": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Set up an MCP server",
-        "declined": "Declined to set up an MCP server",
-        "failed": "Failed to set up an MCP server",
-        "inProgress": "Setting up an MCP server",
-        "other": "Setting up an MCP server",
-        "stopped": "Stopped setting up an MCP server"
-      }
-    ]
-  ],
-  "e9b9f9db57cc859f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Set up ", ["count"], " MCP server"],
-        "other": ["Set up ", ["count"], " MCP servers"]
-      }
-    ]
-  ],
-  "5ab61492f25b40ff": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Removed an MCP server",
-        "declined": "Declined to remove an MCP server",
-        "failed": "Failed to remove an MCP server",
-        "inProgress": "Removing an MCP server",
-        "other": "Removing an MCP server",
-        "stopped": "Stopped removing an MCP server"
-      }
-    ]
-  ],
-  "f80b4b6d124f8863": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to set up ", ["count"], " MCP server"],
-        "other": ["Tried to set up ", ["count"], " MCP servers"]
-      }
-    ]
-  ],
-  "b9a1b086b2f18ed6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to remove ", ["count"], " MCP server"],
-        "other": ["Tried to remove ", ["count"], " MCP servers"]
-      }
-    ]
-  ],
-  "888e374f90f72c5c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to check MCP servers ", ["count"], " time"],
-        "other": ["Tried to check MCP servers ", ["count"], " times"]
-      }
-    ]
-  ]
+  "f105ebba00bd4f07": "Could not start a review guide"
 }

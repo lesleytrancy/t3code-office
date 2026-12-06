@@ -4,7 +4,7 @@ import {
   scopedThreadKey,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import type { TerminalContextSelection } from "../../lib/terminalContext";
@@ -21,6 +21,8 @@ import {
 } from "../PersistentThreadTerminals";
 
 interface ChatTerminalDrawersProps {
+  readonly mode?: "drawer" | "panel";
+  readonly dragHandle?: ReactNode;
   readonly activeThreadKey: string | null;
   readonly activeTerminalOpen: boolean;
   readonly composerHeight: number;
@@ -91,6 +93,8 @@ export function ChatTerminalDrawers(props: ChatTerminalDrawersProps) {
   return mountedTerminalThreadRefs.map(({ key: mountedThreadKey, threadRef: mountedThreadRef }) => (
     <PersistentThreadTerminalDrawer
       key={mountedThreadKey}
+      mode={props.mode ?? "drawer"}
+      dragHandle={props.dragHandle}
       threadRef={mountedThreadRef}
       threadId={mountedThreadRef.threadId}
       active={mountedThreadKey === activeThreadKey}

@@ -15,6 +15,8 @@ import {
 import { RESIZABLE_WIDTH_PROPERTY } from "~/hooks/useResizableWidth";
 import { canReturnFocusTo, workspaceAreaProps } from "../../lib/workspaceFocus";
 import { cn } from "~/lib/utils";
+import type { LayoutRect } from "~/workspacePanelLayout";
+import { layoutRectToStyle } from "~/workspacePanelLayoutStore";
 
 import { RightPanelResizeHandle } from "./RightPanelResizeHandle";
 
@@ -26,6 +28,7 @@ interface PreviewPanelShellProps {
   workspaceLabel?: string;
   mode: PreviewPanelMode;
   maximized?: boolean;
+  workspaceRect?: LayoutRect | undefined;
   inlineSize?: PreviewPanelInlineSize;
   open?: boolean;
   /** Resolve the return target after unmount, when controls hidden by the panel are visible again. */
@@ -88,6 +91,8 @@ function PreviewPanelShellFrame(
   const restoreFocusOnUnmount = props.restoreFocusOnUnmount ?? collapsible;
   const open = props.open ?? true;
   const maximized = props.maximized ?? false;
+  const customWorkspaceRect = isInline ? props.workspaceRect : undefined;
+  const customLayoutActive = customWorkspaceRect !== undefined;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const returnedFocus = useRef(false);
   const focusOrigin = useRef<HTMLElement | null>(null);
@@ -183,57 +188,76 @@ function PreviewPanelShellFrame(
           to instanceof HTMLElement && to.matches("[data-right-panel-toggle]:active") ? to : null;
       }}
       {...(props.workspaceArea ? panelArea : {})}
+      data-workspace-panel={isInline ? "right-panel" : undefined}
       data-workspace-focus-key={props.workspaceFocusKey}
       data-workspace-unavailable={collapsible && !open ? "true" : undefined}
       onMouseDown={props.onMouseDown}
       onMouseUp={props.onMouseUp}
       className={cn(
-        "relative flex h-full min-h-0 min-w-0 max-w-full flex-col self-stretch bg-background",
-        isInline
-          ? maximized
-            ? // Maximizing meets the sidebar border or window edge; omit the duplicate border.
-              "flex-1"
-            : "shrink-0 border-l border-border"
-          : "w-full",
-        collapsible &&
-          "[[data-panel-animations=true]_&]:transition-[width] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
-        collapsible && open && "[[data-panel-animations=true]_&]:starting:w-0!",
-        collapsible && !open && "pointer-events-none",
+        "flex min-h-0 min-w-0 max-w-full flex-col self-stretch bg-background",
+        customLayoutActive
+          ? cn(
+              "absolute z-10 overflow-hidden",
+              collapsible && !open && "hidden pointer-events-none",
+            )
+          : cn(
+              "relative h-full",
+              isInline
+                ? maximized
+                  ? // Maximizing meets the sidebar border or window edge; omit the duplicate border.
+                    "flex-1"
+                  : "shrink-0 border-l border-border"
+                : "w-full",
+              collapsible &&
+                "[[data-panel-animations=true]_&]:transition-[width] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
+              collapsible && open && "[[data-panel-animations=true]_&]:starting:w-0!",
+              collapsible && !open && "pointer-events-none",
+            ),
       )}
       style={
-        isInline
-          ? ({
-              [RESIZABLE_WIDTH_PROPERTY]: `${width}px`,
-              width: maximized
-                ? "100%"
-                : collapsible && !open
-                  ? "0px"
-                  : `var(${RESIZABLE_WIDTH_PROPERTY})`,
-              transitionDuration: suppressWidthTransition ? "0ms" : undefined,
-            } as CSSProperties)
-          : undefined
+        customLayoutActive
+          ? layoutRectToStyle(customWorkspaceRect)
+          : isInline
+            ? ({
+                [RESIZABLE_WIDTH_PROPERTY]: `${width}px`,
+                width: maximized
+                  ? "100%"
+                  : collapsible && !open
+                    ? "0px"
+                    : `var(${RESIZABLE_WIDTH_PROPERTY})`,
+                transitionDuration: suppressWidthTransition ? "0ms" : undefined,
+              } as CSSProperties)
+            : undefined
       }
       data-preview-panel-mode={props.mode}
       data-preview-panel-maximized={maximized ? "true" : "false"}
     >
-      {isInline && !maximized ? <RightPanelResizeHandle handlers={handlers} /> : null}
+      {isInline && !maximized && !customLayoutActive ? (
+        <RightPanelResizeHandle handlers={handlers} />
+      ) : null}
       {/* Content stays pinned to the right edge, so closing uncovers the chat
           instead of sliding the tab bar under the title bar controls. The width
           is passed through explicitly because the property does not inherit. */}
       <div
         className={cn(
           "h-full min-h-0 w-full",
-          collapsible && "overflow-clip",
-          collapsible && !maximized && "flex justify-end [--resizable-width:inherit]",
+          collapsible && !customLayoutActive && "overflow-clip",
+          collapsible &&
+            !maximized &&
+            !customLayoutActive &&
+            "flex justify-end [--resizable-width:inherit]",
         )}
       >
         <div
           className={cn(
             "flex h-full min-h-0 min-w-0 flex-col",
-            collapsible && !maximized && "shrink-0 [--resizable-width:inherit]",
+            collapsible &&
+              !maximized &&
+              !customLayoutActive &&
+              "shrink-0 [--resizable-width:inherit]",
           )}
           style={
-            collapsible && !maximized
+            collapsible && !maximized && !customLayoutActive
               ? { width: `calc(var(${RESIZABLE_WIDTH_PROPERTY}) - 1px)` }
               : undefined
           }

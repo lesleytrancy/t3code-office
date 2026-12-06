@@ -554,6 +554,8 @@ export function useProjectContentSearch(
     hasQuery,
     truncated: shownData?.truncated ?? false,
     invalidRegex: target.useRegex && shownData?.regexFallbackError !== undefined,
+    regexFallbackError: target.useRegex ? (shownData?.regexFallbackError ?? null) : null,
+    refresh,
   };
 }
 

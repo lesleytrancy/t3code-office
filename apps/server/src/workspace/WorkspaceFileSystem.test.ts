@@ -1026,5 +1026,67 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         }
       }),
     );
+
+    it.effect("creates directories, renames paths, and deletes files and folders", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+
+        const created = yield* workspaceFileSystem.createDirectory({
+          cwd,
+          relativePath: "src/components/new-dir",
+        });
+        expect(created.relativePath).toBe("src/components/new-dir");
+        expect(yield* fileSystem.exists(path.join(cwd, "src/components/new-dir"))).toBe(true);
+
+        yield* workspaceFileSystem.writeFile({
+          cwd,
+          relativePath: "src/components/new-dir/index.ts",
+          contents: "export const ok = true;\n",
+        });
+
+        const renamed = yield* workspaceFileSystem.renamePath({
+          cwd,
+          fromRelativePath: "src/components/new-dir/index.ts",
+          toRelativePath: "src/components/new-dir/main.ts",
+        });
+        expect(renamed).toEqual({
+          fromRelativePath: "src/components/new-dir/index.ts",
+          toRelativePath: "src/components/new-dir/main.ts",
+        });
+        expect(yield* fileSystem.exists(path.join(cwd, "src/components/new-dir/index.ts"))).toBe(
+          false,
+        );
+        expect(
+          yield* fileSystem.readFileString(path.join(cwd, "src/components/new-dir/main.ts")),
+        ).toBe("export const ok = true;\n");
+
+        const deleted = yield* workspaceFileSystem.deletePath({
+          cwd,
+          relativePath: "src/components/new-dir",
+        });
+        expect(deleted.relativePath).toBe("src/components/new-dir");
+        expect(yield* fileSystem.exists(path.join(cwd, "src/components/new-dir"))).toBe(false);
+      }),
+    );
+
+    it.effect("refuses creating, renaming, or deleting paths outside root or inside .git", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const cwd = yield* makeTempDir;
+
+        const escapeDir = yield* workspaceFileSystem
+          .createDirectory({ cwd, relativePath: "../outside" })
+          .pipe(Effect.flip);
+        expect(escapeDir._tag).toBe("WorkspacePathOutsideRootError");
+
+        const gitDelete = yield* workspaceFileSystem
+          .deletePath({ cwd, relativePath: ".git/config" })
+          .pipe(Effect.flip);
+        expect(gitDelete).toBeInstanceOf(WorkspaceFileSystem.WorkspaceFilePathEscapeError);
+      }),
+    );
   });
 });

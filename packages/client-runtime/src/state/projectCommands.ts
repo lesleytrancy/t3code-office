@@ -261,5 +261,75 @@ export function createProjectEnvironmentAtoms<R, E>(
             fileMetadata.refreshPath(environmentId, path, registry);
         }),
     }),
+    createDirectory: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:create-directory",
+      tag: WS_METHODS.projectsCreateDirectory,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.cwd, input.relativePath]),
+      },
+      execute: (input) => requestGuarded(WS_METHODS.projectsCreateDirectory, input),
+    }),
+    renamePath: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:rename-path",
+      tag: WS_METHODS.projectsRenamePath,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.cwd, input.fromRelativePath]),
+      },
+      execute: (input) =>
+        requestGuarded(WS_METHODS.projectsRenamePath, input).pipe(
+          Effect.tap((result) =>
+            Effect.forEach(
+              [
+                resolveWorkspaceFilePath(result.fromRelativePath, input.cwd),
+                resolveWorkspaceFilePath(result.toRelativePath, input.cwd),
+              ],
+              fileMetadata.invalidate,
+            ),
+          ),
+        ),
+      onSuccess: ({ environmentId, input }, registry, result) =>
+        Effect.sync(() => {
+          fileMetadata.refreshPath(
+            environmentId,
+            resolveWorkspaceFilePath(result.fromRelativePath, input.cwd),
+            registry,
+          );
+          fileMetadata.refreshPath(
+            environmentId,
+            resolveWorkspaceFilePath(result.toRelativePath, input.cwd),
+            registry,
+          );
+        }),
+    }),
+    deletePath: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:delete-path",
+      tag: WS_METHODS.projectsDeletePath,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.cwd, input.relativePath]),
+      },
+      execute: (input) =>
+        requestGuarded(WS_METHODS.projectsDeletePath, input).pipe(
+          Effect.tap((result) =>
+            fileMetadata.invalidate(resolveWorkspaceFilePath(result.relativePath, input.cwd)),
+          ),
+        ),
+      onSuccess: ({ environmentId, input }, registry, result) =>
+        Effect.sync(() => {
+          fileMetadata.refreshPath(
+            environmentId,
+            resolveWorkspaceFilePath(result.relativePath, input.cwd),
+            registry,
+          );
+        }),
+    }),
   };
 }

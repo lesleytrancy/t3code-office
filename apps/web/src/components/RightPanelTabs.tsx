@@ -126,6 +126,8 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { WorkspacePanelDragHandle } from "./WorkspacePanelChrome";
+import type { LayoutRect } from "~/workspacePanelLayout";
 
 export interface RightPanelTabsHandle {
   closeSelectedTabs: () => boolean;
@@ -135,6 +137,7 @@ export interface RightPanelTabsProps {
   ref?: Ref<RightPanelTabsHandle>;
   mode: PreviewPanelMode;
   maximized?: boolean;
+  workspaceRect?: LayoutRect | undefined;
   open?: boolean;
   restoreFocusOnUnmount?: (origin: HTMLElement | null) => HTMLElement | null;
   keybindings: ResolvedKeybindingsConfig;
@@ -1606,6 +1609,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       }
       mode={props.mode}
       {...(props.maximized !== undefined ? { maximized: props.maximized } : {})}
+      {...(props.workspaceRect !== undefined ? { workspaceRect: props.workspaceRect } : {})}
       {...(props.open !== undefined ? { open: props.open } : {})}
       {...(props.restoreFocusOnUnmount
         ? { restoreFocusOnUnmount: props.restoreFocusOnUnmount }
@@ -1628,9 +1632,20 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
           props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+          props.workspaceRect &&
+            props.workspaceRect.left < 1 &&
+            props.workspaceRect.top < 1 &&
+            "pl-(--workspace-titlebar-content-left)",
         )}
         data-right-panel-tabbar
       >
+        {props.mode === "inline" ? (
+          <WorkspacePanelDragHandle
+            panelId="right-panel"
+            label={gt`Drag Right panel`}
+            className="hidden md:flex"
+          />
+        ) : null}
         <div ref={attachTabStrip} className="flex h-full min-w-0 flex-1 items-center gap-1">
           <ScrollArea
             radius="none"

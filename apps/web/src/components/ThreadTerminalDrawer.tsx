@@ -55,6 +55,7 @@ import { Button } from "~/components/ui/button";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { readTextFromClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import { beginPointerDragGuard } from "~/lib/pointerDragGuard";
 import { cn } from "~/lib/utils";
 import { type TerminalContextSelection } from "~/lib/terminalContext";
 import {
@@ -1344,6 +1345,7 @@ interface ThreadTerminalDrawerProps {
   keybindings: ResolvedKeybindingsConfig;
   terminalLabelsById?: ReadonlyMap<string, string>;
   terminalLaunchLocationsById?: ReadonlyMap<string, TerminalLaunchLocation>;
+  dragHandle?: ReactNode;
 }
 
 interface TerminalActionButtonProps {
@@ -1606,6 +1608,7 @@ export default function ThreadTerminalDrawer({
   keybindings,
   terminalLabelsById,
   terminalLaunchLocationsById,
+  dragHandle,
 }: ThreadTerminalDrawerProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -1629,7 +1632,16 @@ export default function ThreadTerminalDrawer({
     startHeight: number;
     height: number;
     drawer: HTMLElement | null;
+    releaseGuard: () => void;
   } | null>(null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the pointer drag guard if the drawer unmounts mid-resize
+  useEffect(() => {
+    return () => {
+      resizeStateRef.current?.releaseGuard();
+      resizeStateRef.current = null;
+    };
+  }, []);
 
   const normalizedTerminalIds = (() => {
     const normalizedIds: string[] = [];
@@ -1805,13 +1817,18 @@ export default function ThreadTerminalDrawer({
   const handleResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {}
+    resizeStateRef.current?.releaseGuard();
+    const releaseGuard = beginPointerDragGuard(event.currentTarget.ownerDocument, "row-resize");
     resizeStateRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
       startHeight: drawerHeight,
       height: drawerHeight,
       drawer: event.currentTarget.parentElement,
+      releaseGuard,
     };
   };
 
@@ -1834,9 +1851,12 @@ export default function ThreadTerminalDrawer({
     const resizeState = resizeStateRef.current;
     if (!resizeState || resizeState.pointerId !== event.pointerId) return;
     resizeStateRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {}
+    resizeState.releaseGuard();
     resizeState.drawer?.style.removeProperty(DRAG_HEIGHT_PROPERTY);
     // A drag that ends where it started keeps the stored preference, which may
     // be taller than the capped height the drag started from.
@@ -1912,6 +1932,7 @@ export default function ThreadTerminalDrawer({
         {...(!isPanel && visible ? terminalArea : {})}
         data-thread-terminal-drawer
         data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+        data-workspace-panel={!isPanel && visible ? "terminal" : undefined}
         className={cn(
           "relative flex min-w-0 flex-col overflow-hidden bg-background",
           isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",
@@ -1919,6 +1940,7 @@ export default function ThreadTerminalDrawer({
         style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
       >
         {resizeHandle}
+        {dragHandle ? <div className="absolute right-2 top-2 z-20">{dragHandle}</div> : null}
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 py-6 text-center text-sm text-muted-foreground">
           <p>
             <T>No terminal sessions for this thread yet.</T>
@@ -1942,6 +1964,7 @@ export default function ThreadTerminalDrawer({
       {...(!isPanel && visible ? terminalArea : {})}
       data-thread-terminal-drawer
       data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+      data-workspace-panel={!isPanel && visible ? "terminal" : undefined}
       className={cn(
         "relative flex min-w-0 flex-col overflow-hidden bg-background",
         isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",
@@ -1953,6 +1976,12 @@ export default function ThreadTerminalDrawer({
       {!hasTerminalSidebar && (
         <div className="pointer-events-none absolute right-2 top-2 z-20">
           <div className="pointer-events-auto inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs">
+            {dragHandle ? (
+              <>
+                {dragHandle}
+                <div className="h-4 w-px bg-border/80" />
+              </>
+            ) : null}
             <TerminalActionButton
               disabled={!canOperateTerminal}
               className={`p-1 text-foreground/90 transition-colors ${
@@ -2027,7 +2056,8 @@ export default function ThreadTerminalDrawer({
 
           {hasTerminalSidebar && (
             <aside className="flex w-36 min-w-36 flex-col border border-border/70 bg-muted/10">
-              <div className="flex h-[22px] items-stretch justify-end border-b border-border/70">
+              <div className="flex h-[22px] items-stretch justify-between border-b border-border/70">
+                <div className="inline-flex h-full items-center">{dragHandle}</div>
                 {/* Sits above the taller touch resize handle so its buttons keep their taps. */}
                 <div className="inline-flex h-full items-stretch any-pointer-coarse:relative any-pointer-coarse:z-30">
                   <TerminalActionButton

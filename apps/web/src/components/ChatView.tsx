@@ -429,6 +429,15 @@ import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
+import { WorkspaceExplorerPanel } from "./files/WorkspaceExplorerPanel";
+import { WorkspaceTerminalPanel } from "./terminal/WorkspaceTerminalPanel";
+import { WorkspacePanelDragHandle } from "./WorkspacePanelChrome";
+import { useOptionalSidebarState } from "./ui/sidebar";
+import {
+  layoutRectToStyle,
+  useComputedWorkspaceLayout,
+  useWorkspacePanelLayoutStore,
+} from "../workspacePanelLayoutStore";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
@@ -3665,6 +3674,52 @@ export default function ChatView(props: ChatViewProps) {
     openToolDiff: onOpenToolDiffStable,
     runShellCommand: runSideChatShellCommandStable,
   };
+  const sidebarState = useOptionalSidebarState();
+  const workspaceLayout = useComputedWorkspaceLayout(sidebarState.open, sidebarState.isMobile);
+  const explorerDock = useWorkspacePanelLayoutStore((state) => state.explorerDock);
+  const explorerWorkspaceOpen = useWorkspacePanelLayoutStore(
+    (state) => state.explorerWorkspaceOpen,
+  );
+  const terminalDock = useWorkspacePanelLayoutStore((state) => state.terminalDock);
+  const useCustomWorkspaceLayout =
+    !embedded && !shouldUsePlanSidebarSheet && workspaceLayout.active;
+  const terminalDetached = useCustomWorkspaceLayout && terminalDock === "workspace";
+  const inlineRightPanelVisible =
+    activeThread !== null && rightPanelPresent && rightPanelOpen && !shouldUsePlanSidebarSheet;
+  const workspaceExplorerAvailable =
+    activeThread !== null && activeProject !== null && Boolean(activeWorkspaceRoot);
+  const activeTerminalOpen = Boolean(terminalUiState.terminalOpen);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors active chat panel visibility into the shared split-layout store so the outer shell computes matching rects
+  useEffect(() => {
+    if (embedded) return;
+    useWorkspacePanelLayoutStore.getState().setAvailability({
+      isChatRoute: activeThread !== null,
+      rightPanelVisible: inlineRightPanelVisible,
+      rightPanelMaximized,
+      explorerAvailable: workspaceExplorerAvailable,
+      terminalOpen: activeTerminalOpen,
+    });
+  }, [
+    activeThread,
+    activeTerminalOpen,
+    embedded,
+    inlineRightPanelVisible,
+    rightPanelMaximized,
+    workspaceExplorerAvailable,
+  ]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears chat panel availability when the chat view unmounts so non-chat routes expand to fill the workspace
+  useEffect(() => {
+    if (embedded) return;
+    return () => {
+      useWorkspacePanelLayoutStore.getState().setAvailability({
+        isChatRoute: false,
+        rightPanelVisible: false,
+        rightPanelMaximized: false,
+        explorerAvailable: false,
+        terminalOpen: false,
+      });
+    };
+  }, [embedded]);
 
   if (!activeThread) {
     return embedded ? null : <NoActiveThreadState />;
@@ -3744,12 +3799,7 @@ export default function ChatView(props: ChatViewProps) {
     keybindings,
     "rightPanel.toggleMaximized",
   );
-  const panelToggleControls = (
-    <PanelLayoutControls
-      {...panelToggleControlProps}
-      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
-    />
-  );
+  const panelToggleControls = <PanelLayoutControls {...panelToggleControlProps} />;
   const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
   const panelLayoutControls = (
     <WorkspaceTitlebarControls
@@ -3781,7 +3831,10 @@ export default function ChatView(props: ChatViewProps) {
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
-      className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background",
+        useCustomWorkspaceLayout ? "static" : "relative",
+      )}
     >
       {embedded ? null : (
         <DeviceSetupDialogHost
@@ -3793,14 +3846,24 @@ export default function ChatView(props: ChatViewProps) {
       {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
       <div
         className={cn(
-          "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
-          rightPanelMaximized ? "w-0 flex-none" : "flex-1",
+          "flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background",
+          useCustomWorkspaceLayout
+            ? rightPanelMaximized
+              ? "hidden"
+              : "absolute z-10 overflow-hidden"
+            : rightPanelMaximized
+              ? "w-0 flex-none"
+              : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
+        data-workspace-panel={embedded ? undefined : "chat"}
         style={
           {
             "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
+            ...(useCustomWorkspaceLayout && !rightPanelMaximized
+              ? layoutRectToStyle(workspaceLayout.panels.chat)
+              : undefined),
           } as CSSProperties
         }
         inert={rightPanelMaximized}
@@ -3821,6 +3884,11 @@ export default function ChatView(props: ChatViewProps) {
                   )
                 : "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)",
               COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+              useCustomWorkspaceLayout &&
+                workspaceLayout.panels.chat &&
+                workspaceLayout.panels.chat.left < 1 &&
+                workspaceLayout.panels.chat.top < 1 &&
+                "pl-(--workspace-titlebar-content-left)",
             )}
           >
             {isElectron && rightPanelControlsAtRoot ? (
@@ -3831,6 +3899,11 @@ export default function ChatView(props: ChatViewProps) {
             ) : null}
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
+            <WorkspacePanelDragHandle
+              panelId="chat"
+              label={gt`Drag Chat panel`}
+              className="mr-1 hidden md:flex"
+            />
             <ChatHeader
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
@@ -4472,10 +4545,18 @@ export default function ChatView(props: ChatViewProps) {
           </ThreadFindCanvas>
         </div>
 
-        {embedded ? null : (
+        {embedded || terminalDetached ? null : (
           <ChatTerminalDrawers
+            mode="drawer"
+            dragHandle={
+              <WorkspacePanelDragHandle
+                panelId="terminal"
+                label={gt`Drag Terminal panel`}
+                className="hidden md:flex"
+              />
+            }
             activeThreadKey={activeThreadKey}
-            activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}
+            activeTerminalOpen={activeTerminalOpen}
             composerHeight={composerReservedHeight}
             launchContext={activeTerminalLaunchContext ?? null}
             splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
@@ -4503,6 +4584,9 @@ export default function ChatView(props: ChatViewProps) {
           keybindings={keybindings}
           getShortcutContext={getShortcutContextStable}
           maximized={rightPanelMaximized}
+          workspaceRect={
+            useCustomWorkspaceLayout ? workspaceLayout.panels["right-panel"] : undefined
+          }
           layoutControls={
             rightPanelOpen ? (
               <div className="mr-px flex items-center gap-1">
@@ -4559,6 +4643,53 @@ export default function ChatView(props: ChatViewProps) {
         >
           {rightPanelContent}
         </ChatRightPanel>
+      ) : null}
+
+      {useCustomWorkspaceLayout &&
+      explorerDock === "workspace" &&
+      explorerWorkspaceOpen &&
+      !rightPanelMaximized &&
+      activeProject !== null &&
+      activeWorkspaceRoot ? (
+        <WorkspaceExplorerPanel
+          environmentId={environmentId}
+          cwd={activeWorkspaceRoot}
+          projectName={activeProject.title}
+          selectedPath={
+            renderedRightPanelSurface?.kind === "file"
+              ? renderedRightPanelSurface.relativePath
+              : null
+          }
+          selectedPathRevealId={
+            renderedRightPanelSurface?.kind === "file"
+              ? renderedRightPanelSurface.revealRequestId
+              : 0
+          }
+          workspaceMutationId={workspaceMutationId}
+          onOpenFile={openFileSurfaceStable}
+          rect={workspaceLayout.panels.explorer}
+        />
+      ) : null}
+
+      {terminalDetached && activeTerminalOpen && !rightPanelMaximized ? (
+        <WorkspaceTerminalPanel
+          rect={workspaceLayout.panels.terminal}
+          onClose={toggleTerminalVisibilityStable}
+        >
+          <ChatTerminalDrawers
+            mode="panel"
+            activeThreadKey={activeThreadKey}
+            activeTerminalOpen={activeTerminalOpen}
+            composerHeight={0}
+            launchContext={activeTerminalLaunchContext ?? null}
+            splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
+            splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
+            newShortcutLabel={newTerminalShortcutLabel ?? undefined}
+            closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
+            keybindings={keybindings}
+            onAddTerminalContext={addTerminalContextToDraftStable}
+          />
+        </WorkspaceTerminalPanel>
       ) : null}
 
       <RevertConfirmHost

@@ -4,6 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { T, useGT } from "gt-react";
 import { PanelLeftCloseIcon, PanelLeftIcon } from "lucide-react";
 import * as React from "react";
+import { layoutRectToStyle, useComputedWorkspaceLayout } from "../../workspacePanelLayoutStore";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import { Input, type InputProps } from "~/components/ui/input";
@@ -101,6 +102,23 @@ function useSidebar() {
   }
 
   return context;
+}
+
+function useOptionalSidebarState(): {
+  readonly open: boolean;
+  readonly isMobile: boolean;
+  readonly available: boolean;
+  readonly setOpen: (open: boolean) => void;
+  readonly toggleSidebar: () => void;
+} {
+  const context = React.use(SidebarContext);
+  return {
+    open: context?.open ?? false,
+    isMobile: context?.isMobile ?? false,
+    available: context !== null,
+    setOpen: (open: boolean) => context?.setOpen(open),
+    toggleSidebar: () => context?.toggleSidebar(),
+  };
 }
 
 function useSidebarMobile() {
@@ -252,7 +270,7 @@ function SidebarProvider({
       <SidebarMobileContext value={mobileContextValue}>
         <div
           className={cn(
-            "group/sidebar-wrapper flex min-h-svh w-full",
+            "group/sidebar-wrapper relative flex min-h-svh w-full",
             SIDEBAR_TITLEBAR_CONTROL_SIZE,
             className,
           )}
@@ -305,6 +323,7 @@ function Sidebar({
   variant = "sidebar",
   collapsible = "offcanvas",
   resizable = false,
+  workspacePanel = false,
   className,
   children,
   ...props
@@ -313,8 +332,12 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offcanvas" | "icon" | "none";
   resizable?: boolean | SidebarResizableOptions;
+  workspacePanel?: boolean;
 }) {
-  const { isMobile, state, openMobile, setOpenMobile, setMobileSheetMounted } = useSidebar();
+  const { isMobile, open, state, openMobile, setOpenMobile, setMobileSheetMounted } = useSidebar();
+  const workspaceLayout = useComputedWorkspaceLayout(open, isMobile);
+  const customSidebarActive = workspacePanel && workspaceLayout.active;
+  const customSidebarRect = customSidebarActive ? workspaceLayout.panels.sidebar : undefined;
   const gt = useGT();
   // Not usePanelAnimationSettings: its navigation suppression would snap the sheet shut mid-exit when an item navigates.
   const panelAnimationDurationMs = useClientSettings(
@@ -416,23 +439,33 @@ function Sidebar({
             variant === "floating" || variant === "inset"
               ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
               : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
+            customSidebarActive && "hidden",
           )}
           data-slot="sidebar-gap"
         />
         <div
           className={cn(
-            "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) md:flex",
-            "[[data-panel-animations=true]_&]:transition-[left,right,width] [[data-panel-animations=true]_&]:[transition-duration:var(--panel-animation-duration)] [[data-panel-animations=true]_&]:ease-out",
-            side === "left"
-              ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
-              : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
-            variant === "floating" || variant === "inset"
-              ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-              : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+            customSidebarActive
+              ? cn("absolute z-10 hidden md:flex", offcanvasCollapsed && "md:hidden")
+              : cn(
+                  "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) md:flex",
+                  "[[data-panel-animations=true]_&]:transition-[left,right,width] [[data-panel-animations=true]_&]:[transition-duration:var(--panel-animation-duration)] [[data-panel-animations=true]_&]:ease-out",
+                  side === "left"
+                    ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
+                    : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
+                  variant === "floating" || variant === "inset"
+                    ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+                    : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+                ),
             className,
           )}
           data-slot="sidebar-container"
+          data-workspace-panel={workspacePanel ? "sidebar" : undefined}
           {...props}
+          style={{
+            ...props.style,
+            ...(customSidebarActive ? layoutRectToStyle(customSidebarRect) : undefined),
+          }}
         >
           <div
             className="flex h-full w-full flex-col bg-sidebar surface-grain group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm/5"
@@ -779,15 +812,28 @@ function SidebarInput({ className, ...props }: Omit<InputProps, "unstyled" | "va
   );
 }
 
-function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
+function SidebarInset({ className, style, ...props }: React.ComponentProps<"main">) {
+  const { open, isMobile } = useSidebar();
+  const workspaceLayout = useComputedWorkspaceLayout(open, isMobile);
+  const customNonChatRect =
+    workspaceLayout.active && !workspaceLayout.isChatRoute
+      ? workspaceLayout.panels.chat
+      : undefined;
+
   return (
     <main
       className={cn(
         "relative flex min-w-0 w-full flex-1 flex-col bg-background surface-grain",
         "md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ms-2 md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm/5",
+        workspaceLayout.active && workspaceLayout.isChatRoute && "static!",
+        customNonChatRect && "absolute! h-auto!",
         className,
       )}
       data-slot="sidebar-inset"
+      style={{
+        ...style,
+        ...(customNonChatRect ? layoutRectToStyle(customNonChatRect) : undefined),
+      }}
       {...props}
     />
   );
@@ -1040,6 +1086,7 @@ export {
   SidebarRail,
   SidebarTrigger,
   useMobileSidebarSheetMounted,
+  useOptionalSidebarState,
   useSidebar,
   useSidebarMobile,
   useSidebarVisibility,

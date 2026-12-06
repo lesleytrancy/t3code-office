@@ -6,8 +6,14 @@ import type {
   FilesystemEntryMetadata,
   FilesystemGetMetadataInput,
   FilesystemGetMetadataResult,
+  ProjectCreateDirectoryInput,
+  ProjectCreateDirectoryResult,
+  ProjectDeletePathInput,
+  ProjectDeletePathResult,
   ProjectReadFileInput,
   ProjectReadFileResult,
+  ProjectRenamePathInput,
+  ProjectRenamePathResult,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
 } from "@t3tools/contracts";
@@ -63,6 +69,8 @@ export class WorkspaceFileSystemOperationError extends Schema.TaggedError<Worksp
       "close",
       "make-directory",
       "write-file",
+      "rename",
+      "remove",
     ]),
     cause: Schema.Defect(),
   },
@@ -138,6 +146,30 @@ export class WorkspaceFileSystem extends Context.Service<
       input: ProjectWriteFileInput,
     ) => Effect.Effect<
       ProjectWriteFileResult,
+      | WorkspaceFileSystemError
+      | WorkspacePaths.WorkspacePathOutsideRootError
+      | KnownWorkspaces.UnknownWorkspaceError
+    >;
+    readonly createDirectory: (
+      input: ProjectCreateDirectoryInput,
+    ) => Effect.Effect<
+      ProjectCreateDirectoryResult,
+      | WorkspaceFileSystemError
+      | WorkspacePaths.WorkspacePathOutsideRootError
+      | KnownWorkspaces.UnknownWorkspaceError
+    >;
+    readonly renamePath: (
+      input: ProjectRenamePathInput,
+    ) => Effect.Effect<
+      ProjectRenamePathResult,
+      | WorkspaceFileSystemError
+      | WorkspacePaths.WorkspacePathOutsideRootError
+      | KnownWorkspaces.UnknownWorkspaceError
+    >;
+    readonly deletePath: (
+      input: ProjectDeletePathInput,
+    ) => Effect.Effect<
+      ProjectDeletePathResult,
       | WorkspaceFileSystemError
       | WorkspacePaths.WorkspacePathOutsideRootError
       | KnownWorkspaces.UnknownWorkspaceError
@@ -522,9 +554,10 @@ export const make = Effect.gen(function* () {
   });
 
   // Resolve existing ancestors and reject dangling links so creation cannot follow symlinks outside root.
-  const resolveWriteTarget = Effect.fn("WorkspaceFileSystem.resolveWriteTarget")(function* (
-    input: ProjectWriteFileInput,
-  ) {
+  const resolveWriteTarget = Effect.fn("WorkspaceFileSystem.resolveWriteTarget")(function* (input: {
+    readonly cwd: string;
+    readonly relativePath: string;
+  }) {
     const target = yield* workspacePaths.resolveRelativePathWithinRoot({
       workspaceRoot: input.cwd,
       relativePath: input.relativePath,
@@ -600,7 +633,7 @@ export const make = Effect.gen(function* () {
         resolvedPath: realTargetPath,
       });
     }
-    return { relativePath: target.relativePath, realTargetPath };
+    return { relativePath: target.relativePath, realTargetPath, realWorkspaceRoot };
   });
 
   const writeFile: WorkspaceFileSystem["Service"]["writeFile"] = Effect.fn(
@@ -661,7 +694,143 @@ export const make = Effect.gen(function* () {
     return { relativePath: target.relativePath };
   });
 
-  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile });
+  const createDirectory: WorkspaceFileSystem["Service"]["createDirectory"] = Effect.fn(
+    "WorkspaceFileSystem.createDirectory",
+  )(function* (input) {
+    yield* knownWorkspaces.assertContains(input.cwd);
+    const target = yield* resolveWriteTarget(input);
+    yield* fileSystem.makeDirectory(target.realTargetPath, { recursive: true }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new WorkspaceFileSystemOperationError({
+            workspaceRoot: input.cwd,
+            relativePath: input.relativePath,
+            resolvedPath: target.realTargetPath,
+            operationPath: target.realTargetPath,
+            operation: "make-directory",
+            cause,
+          }),
+      ),
+    );
+    yield* workspaceEntries.refresh(input.cwd);
+    return { relativePath: target.relativePath };
+  });
+
+  const renamePath: WorkspaceFileSystem["Service"]["renamePath"] = Effect.fn(
+    "WorkspaceFileSystem.renamePath",
+  )(function* (input) {
+    yield* knownWorkspaces.assertContains(input.cwd);
+    const fromTarget = yield* resolveWriteTarget({
+      cwd: input.cwd,
+      relativePath: input.fromRelativePath,
+    });
+    const toTarget = yield* resolveWriteTarget({
+      cwd: input.cwd,
+      relativePath: input.toRelativePath,
+    });
+    if (fromTarget.realTargetPath === toTarget.realTargetPath) {
+      return {
+        fromRelativePath: fromTarget.relativePath,
+        toRelativePath: toTarget.relativePath,
+      };
+    }
+    const isCaseOnlyRename =
+      fromTarget.realTargetPath.toLowerCase() === toTarget.realTargetPath.toLowerCase();
+    if (!isCaseOnlyRename) {
+      const destinationExists = yield* Effect.tryPromise({
+        try: () =>
+          NodeFSP.lstat(toTarget.realTargetPath).then(
+            () => true,
+            () => false,
+          ),
+        catch: () => false,
+      }).pipe(Effect.orElseSucceed(() => false));
+      if (destinationExists) {
+        return yield* new WorkspaceFileSystemOperationError({
+          workspaceRoot: input.cwd,
+          relativePath: input.toRelativePath,
+          resolvedPath: toTarget.realTargetPath,
+          operationPath: toTarget.realTargetPath,
+          operation: "rename",
+          cause: new Error(`Destination '${toTarget.relativePath}' already exists.`),
+        });
+      }
+    }
+    yield* fileSystem
+      .makeDirectory(path.dirname(toTarget.realTargetPath), { recursive: true })
+      .pipe(
+        Effect.mapError(
+          (cause) =>
+            new WorkspaceFileSystemOperationError({
+              workspaceRoot: input.cwd,
+              relativePath: input.toRelativePath,
+              resolvedPath: toTarget.realTargetPath,
+              operationPath: path.dirname(toTarget.realTargetPath),
+              operation: "make-directory",
+              cause,
+            }),
+        ),
+      );
+    yield* Effect.tryPromise({
+      try: () => NodeFSP.rename(fromTarget.realTargetPath, toTarget.realTargetPath),
+      catch: (cause) =>
+        new WorkspaceFileSystemOperationError({
+          workspaceRoot: input.cwd,
+          relativePath: input.toRelativePath,
+          resolvedPath: toTarget.realTargetPath,
+          operationPath: fromTarget.realTargetPath,
+          operation: "rename",
+          cause,
+        }),
+    });
+    yield* workspaceEntries.refresh(input.cwd);
+    return {
+      fromRelativePath: fromTarget.relativePath,
+      toRelativePath: toTarget.relativePath,
+    };
+  });
+
+  const deletePath: WorkspaceFileSystem["Service"]["deletePath"] = Effect.fn(
+    "WorkspaceFileSystem.deletePath",
+  )(function* (input) {
+    yield* knownWorkspaces.assertContains(input.cwd);
+    const target = yield* resolveWriteTarget(input);
+    if (
+      target.realTargetPath === target.realWorkspaceRoot ||
+      target.relativePath === "" ||
+      target.relativePath === "."
+    ) {
+      return yield* new WorkspaceFilePathEscapeError({
+        workspaceRoot: input.cwd,
+        relativePath: input.relativePath,
+        resolvedWorkspaceRoot: target.realWorkspaceRoot,
+        resolvedPath: target.realTargetPath,
+      });
+    }
+    yield* Effect.tryPromise({
+      try: () => NodeFSP.rm(target.realTargetPath, { recursive: true, force: false }),
+      catch: (cause) =>
+        new WorkspaceFileSystemOperationError({
+          workspaceRoot: input.cwd,
+          relativePath: input.relativePath,
+          resolvedPath: target.realTargetPath,
+          operationPath: target.realTargetPath,
+          operation: "remove",
+          cause,
+        }),
+    });
+    yield* workspaceEntries.refresh(input.cwd);
+    return { relativePath: target.relativePath };
+  });
+
+  return WorkspaceFileSystem.of({
+    getMetadata,
+    readFile,
+    writeFile,
+    createDirectory,
+    renamePath,
+    deletePath,
+  });
 });
 
 export const layer = Layer.effect(WorkspaceFileSystem, make);

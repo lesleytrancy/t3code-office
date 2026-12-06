@@ -515,6 +515,8 @@ export const ProjectFileOperation = Schema.Literals([
   "close",
   "make-directory",
   "write-file",
+  "rename",
+  "remove",
 ]);
 export type ProjectFileOperation = typeof ProjectFileOperation.Type;
 
@@ -565,6 +567,41 @@ export const ProjectWriteFileResult = Schema.Struct({
   relativePath: Schema.NonEmptyString,
 });
 export type ProjectWriteFileResult = typeof ProjectWriteFileResult.Type;
+
+export const ProjectCreateDirectoryInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
+});
+export type ProjectCreateDirectoryInput = typeof ProjectCreateDirectoryInput.Type;
+
+export const ProjectCreateDirectoryResult = Schema.Struct({
+  relativePath: Schema.NonEmptyString,
+});
+export type ProjectCreateDirectoryResult = typeof ProjectCreateDirectoryResult.Type;
+
+export const ProjectRenamePathInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  fromRelativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
+  toRelativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
+});
+export type ProjectRenamePathInput = typeof ProjectRenamePathInput.Type;
+
+export const ProjectRenamePathResult = Schema.Struct({
+  fromRelativePath: Schema.NonEmptyString,
+  toRelativePath: Schema.NonEmptyString,
+});
+export type ProjectRenamePathResult = typeof ProjectRenamePathResult.Type;
+
+export const ProjectDeletePathInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
+});
+export type ProjectDeletePathInput = typeof ProjectDeletePathInput.Type;
+
+export const ProjectDeletePathResult = Schema.Struct({
+  relativePath: Schema.NonEmptyString,
+});
+export type ProjectDeletePathResult = typeof ProjectDeletePathResult.Type;
 
 export const ProjectEnsureScratchResult = Schema.Struct({
   projectId: ProjectId,
