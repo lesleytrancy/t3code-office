@@ -7,6 +7,7 @@ import {
   ListIcon,
   Maximize2Icon,
   MessageSquareIcon,
+  MessagesSquareIcon,
   Minimize2Icon,
   MoveIcon,
   RotateCcwIcon,
@@ -17,8 +18,10 @@ import { T, useGT } from "gt-react";
 import { memo, type ReactNode, useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
+import { selectHasAnyUnseenUpdates, useKapaStore } from "~/kapa/kapaStore";
 import type { WorkspacePanelId } from "~/workspacePanelLayout";
 import { useWorkspacePanelLayoutStore } from "~/workspacePanelLayoutStore";
+import { KapaUnseenDot } from "../kapa/KapaUnseenDot";
 
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { Button } from "../ui/button";
@@ -55,6 +58,7 @@ interface PanelMenuItemConfig {
   readonly icon: ReactNode;
   readonly active: boolean;
   readonly available: boolean;
+  readonly unseen?: boolean;
   readonly onClick?: () => void;
   readonly onDropEnsureOpen?: () => void;
 }
@@ -85,9 +89,12 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   const explorerWorkspaceOpen = useWorkspacePanelLayoutStore(
     (state) => state.explorerWorkspaceOpen,
   );
+  const kapaOpen = useWorkspacePanelLayoutStore((state) => state.kapaOpen);
+  const hasKapaUnseen = useKapaStore(selectHasAnyUnseenUpdates);
   const availability = useWorkspacePanelLayoutStore((state) => state.availability);
 
   const explorerActive = explorerDock === "workspace" && explorerWorkspaceOpen;
+  const showClosedKapaDot = !kapaOpen && hasKapaUnseen;
 
   const threadPanelToggle = (
     <Toggle
@@ -200,6 +207,21 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           },
         ]
       : []),
+    {
+      id: "kapa",
+      panelId: "kapa" as const,
+      label: gt`Messages`,
+      icon: <MessagesSquareIcon className="size-3.5 shrink-0" />,
+      active: kapaOpen,
+      available: true,
+      unseen: showClosedKapaDot,
+      onClick: () => useWorkspacePanelLayoutStore.getState().toggleKapaOpen(),
+      onDropEnsureOpen: () => {
+        if (!useWorkspacePanelLayoutStore.getState().kapaOpen) {
+          useWorkspacePanelLayoutStore.getState().setKapaOpen(true);
+        }
+      },
+    },
   ];
 
   const canResetLayout = isCustomLayout || explorerDock !== "right";
@@ -223,6 +245,33 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
         </Button>
       ) : null}
       {showThreadPanelControl ? threadPanelControl : null}
+      <SharedTooltipTrigger
+        render={
+          <span className="relative flex shrink-0" data-kapa-panel-toggle>
+            <Toggle
+              className="relative shrink-0 [-webkit-app-region:no-drag]"
+              pressed={kapaOpen}
+              onPressedChange={(pressed) =>
+                useWorkspacePanelLayoutStore.getState().setKapaOpen(pressed)
+              }
+              aria-label={gt`Toggle messages panel`}
+              variant="ghost"
+              size="sm"
+            >
+              <MessagesSquareIcon className="size-4" />
+            </Toggle>
+            {showClosedKapaDot ? (
+              <KapaUnseenDot
+                size="xs"
+                className="pointer-events-none absolute top-1 right-1"
+                title={gt`Unseen updates`}
+              />
+            ) : null}
+          </span>
+        }
+        label={showClosedKapaDot ? gt`Messages (unseen updates)` : gt`Toggle messages panel`}
+        side="bottom"
+      />
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <SharedTooltipTrigger
           render={
@@ -316,6 +365,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
                   )}
                   <span className="text-muted-foreground">{item.icon}</span>
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {item.unseen ? <KapaUnseenDot size="xs" title="Unseen updates" /> : null}
                   {item.active ? (
                     <CheckIcon className="size-3.5 shrink-0 text-primary" aria-hidden />
                   ) : null}

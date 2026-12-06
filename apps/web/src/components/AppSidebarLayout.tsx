@@ -66,6 +66,7 @@ import { registerCommands, registerMenuAction } from "../shortcuts/dispatcher";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { WorkspacePanelDragOverlay, WorkspaceSplitDividers } from "./WorkspacePanelChrome";
+import { KapaBackgroundSync, WorkspaceKapaPanel } from "./kapa/WorkspaceKapaPanel";
 import { useWorkspacePanelLayoutStore } from "../workspacePanelLayoutStore";
 
 const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
@@ -508,6 +509,8 @@ export function AppSidebarLayout({
           </>
         ) : null}
         {children}
+        <KapaBackgroundSync />
+        <WorkspaceKapaPanel />
         <WorkspaceSplitDividers />
         <WorkspacePanelDragOverlay />
         <BackgroundThreadAnnouncer />

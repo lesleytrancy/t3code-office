@@ -33,6 +33,7 @@ const VALID_DROP_TARGET_IDS: ReadonlySet<string> = new Set<WorkspaceDropTargetId
   "right-panel",
   "explorer",
   "terminal",
+  "kapa",
   "file-preview",
 ]);
 
@@ -296,6 +297,8 @@ export function WorkspacePanelDragOverlay() {
         return gt`Explorer`;
       case "terminal":
         return gt`Terminal`;
+      case "kapa":
+        return gt`Messages`;
     }
   };
 

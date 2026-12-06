@@ -1,4 +1,10 @@
-export type WorkspacePanelId = "sidebar" | "chat" | "right-panel" | "explorer" | "terminal";
+export type WorkspacePanelId =
+  | "sidebar"
+  | "chat"
+  | "right-panel"
+  | "explorer"
+  | "terminal"
+  | "kapa";
 export type WorkspaceDropTargetId = WorkspacePanelId | "file-preview";
 export type SplitDirection = "horizontal" | "vertical";
 export type DropZone = "left" | "right" | "top" | "bottom" | "center";
@@ -49,6 +55,7 @@ const VALID_PANEL_IDS: ReadonlySet<string> = new Set<WorkspacePanelId>([
   "right-panel",
   "explorer",
   "terminal",
+  "kapa",
 ]);
 
 function clampSplitRatio(ratio: number): number {
@@ -263,6 +270,9 @@ function defaultInsertRatio(sourcePanelId: WorkspacePanelId, placeFirst: boolean
   }
   if (sourcePanelId === "terminal") {
     return placeFirst ? 0.35 : 0.65;
+  }
+  if (sourcePanelId === "kapa") {
+    return placeFirst ? 0.3 : 0.7;
   }
   return 0.5;
 }

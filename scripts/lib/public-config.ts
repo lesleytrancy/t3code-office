@@ -15,6 +15,11 @@ export interface T3CodePublicConfig {
   readonly relayClientOtlpTracesUrl: string | undefined;
   readonly relayClientOtlpTracesDataset: string | undefined;
   readonly relayClientOtlpTracesToken: string | undefined;
+  readonly supabaseUrl: string | undefined;
+  readonly supabaseAnonKey: string | undefined;
+  readonly supabaseEmail: string | undefined;
+  readonly supabasePassword: string | undefined;
+  readonly collabSender: string | undefined;
 }
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -98,6 +103,36 @@ export function loadRepoEnv({
           VITE_RELAY_OTLP_TRACES_TOKEN: config.relayClientOtlpTracesToken,
         }
       : {}),
+    ...(config.supabaseUrl
+      ? {
+          SUPABASE_URL: config.supabaseUrl,
+          VITE_SUPABASE_URL: config.supabaseUrl,
+        }
+      : {}),
+    ...(config.supabaseAnonKey
+      ? {
+          SUPABASE_ANON_KEY: config.supabaseAnonKey,
+          VITE_SUPABASE_ANON_KEY: config.supabaseAnonKey,
+        }
+      : {}),
+    ...(config.supabaseEmail
+      ? {
+          SUPABASE_EMAIL: config.supabaseEmail,
+          VITE_SUPABASE_EMAIL: config.supabaseEmail,
+        }
+      : {}),
+    ...(config.supabasePassword
+      ? {
+          SUPABASE_PASSWORD: config.supabasePassword,
+          VITE_SUPABASE_PASSWORD: config.supabasePassword,
+        }
+      : {}),
+    ...(config.collabSender
+      ? {
+          COLLAB_SENDER: config.collabSender,
+          VITE_COLLAB_SENDER: config.collabSender,
+        }
+      : {}),
   };
 }
 
@@ -151,6 +186,11 @@ function resolvePublicConfig(...sources: readonly Environment[]): T3CodePublicCo
       "T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN",
       "VITE_RELAY_OTLP_TRACES_TOKEN",
     ),
+    supabaseUrl: firstNonEmpty(sources, "VITE_SUPABASE_URL", "SUPABASE_URL"),
+    supabaseAnonKey: firstNonEmpty(sources, "VITE_SUPABASE_ANON_KEY", "SUPABASE_ANON_KEY"),
+    supabaseEmail: firstNonEmpty(sources, "VITE_SUPABASE_EMAIL", "SUPABASE_EMAIL"),
+    supabasePassword: firstNonEmpty(sources, "VITE_SUPABASE_PASSWORD", "SUPABASE_PASSWORD"),
+    collabSender: firstNonEmpty(sources, "VITE_COLLAB_SENDER", "COLLAB_SENDER"),
   };
 }
 

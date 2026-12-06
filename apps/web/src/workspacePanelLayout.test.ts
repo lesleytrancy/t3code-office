@@ -175,4 +175,25 @@ describe("workspacePanelLayout", () => {
     store.resetLayout();
     expect(useWorkspacePanelLayoutStore.getState().terminalDock).toBe("drawer");
   });
+
+  it("opens, rearranges, and closes the kapa pane in the workspace layout", () => {
+    const store = useWorkspacePanelLayoutStore.getState();
+    store.resetLayout();
+    expect(useWorkspacePanelLayoutStore.getState().kapaOpen).toBe(false);
+    expect(hasPanelInTree(useWorkspacePanelLayoutStore.getState().tree, "kapa")).toBe(false);
+
+    store.setKapaOpen(true);
+    expect(useWorkspacePanelLayoutStore.getState().kapaOpen).toBe(true);
+    expect(useWorkspacePanelLayoutStore.getState().isCustomLayout).toBe(true);
+    expect(hasPanelInTree(useWorkspacePanelLayoutStore.getState().tree, "kapa")).toBe(true);
+
+    store.movePanel("kapa", "sidebar", "bottom");
+    expect(hasPanelInTree(useWorkspacePanelLayoutStore.getState().tree, "kapa")).toBe(true);
+
+    store.setKapaOpen(false);
+    expect(useWorkspacePanelLayoutStore.getState().kapaOpen).toBe(false);
+
+    store.resetLayout();
+    expect(useWorkspacePanelLayoutStore.getState().kapaOpen).toBe(false);
+  });
 });

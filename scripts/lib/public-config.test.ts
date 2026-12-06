@@ -51,6 +51,33 @@ describe("loadRepoEnv", () => {
       VITE_T3CODE_RELAY_URL: "https://ci.example.test",
     });
   });
+
+  it("maps plain SUPABASE_* and COLLAB_SENDER keys into VITE_* for build-time baking", () => {
+    const repoRoot = makeTemporaryDirectory();
+    NodeFS.writeFileSync(
+      NodePath.join(repoRoot, ".env"),
+      [
+        "SUPABASE_URL=https://demo.supabase.co",
+        "SUPABASE_ANON_KEY=anon_key_123",
+        "SUPABASE_EMAIL=team@example.com",
+        "SUPABASE_PASSWORD=secret_pw",
+        "COLLAB_SENDER=alice",
+      ].join("\n"),
+    );
+
+    expect(loadRepoEnv({ baseEnv: {}, repoRoot })).toMatchObject({
+      SUPABASE_URL: "https://demo.supabase.co",
+      VITE_SUPABASE_URL: "https://demo.supabase.co",
+      SUPABASE_ANON_KEY: "anon_key_123",
+      VITE_SUPABASE_ANON_KEY: "anon_key_123",
+      SUPABASE_EMAIL: "team@example.com",
+      VITE_SUPABASE_EMAIL: "team@example.com",
+      SUPABASE_PASSWORD: "secret_pw",
+      VITE_SUPABASE_PASSWORD: "secret_pw",
+      COLLAB_SENDER: "alice",
+      VITE_COLLAB_SENDER: "alice",
+    });
+  });
 });
 
 function makeTemporaryDirectory() {

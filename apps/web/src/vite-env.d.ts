@@ -16,6 +16,11 @@ interface ImportMetaEnv {
   readonly VITE_RELAY_OTLP_TRACES_TOKEN: string;
   readonly T3CODE_DESKTOP_UPDATE_REPOSITORY: string;
   readonly APP_VERSION: string;
+  readonly VITE_SUPABASE_URL: string;
+  readonly VITE_SUPABASE_ANON_KEY: string;
+  readonly VITE_SUPABASE_EMAIL: string;
+  readonly VITE_SUPABASE_PASSWORD: string;
+  readonly VITE_COLLAB_SENDER: string;
 }
 
 interface ImportMeta {

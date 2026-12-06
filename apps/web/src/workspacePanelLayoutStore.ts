@@ -66,6 +66,7 @@ interface WorkspacePanelLayoutState {
   explorerDock: ExplorerDock;
   explorerWorkspaceOpen: boolean;
   terminalDock: TerminalDock;
+  kapaOpen: boolean;
   dragging: WorkspacePanelDragState | null;
   availability: WorkspacePanelAvailability;
   setLayoutEditing: (editing: boolean) => void;
@@ -91,6 +92,8 @@ interface WorkspacePanelLayoutState {
   setExplorerWorkspaceOpen: (open: boolean) => void;
   toggleExplorerWorkspaceOpen: () => void;
   setTerminalDock: (dock: TerminalDock) => void;
+  setKapaOpen: (open: boolean) => void;
+  toggleKapaOpen: () => void;
   setAvailability: (patch: Partial<WorkspacePanelAvailability>) => void;
   resetLayout: () => void;
 }
@@ -101,6 +104,7 @@ function decodePersistedState(persisted: unknown): {
   explorerDock: ExplorerDock;
   explorerWorkspaceOpen: boolean;
   terminalDock: TerminalDock;
+  kapaOpen: boolean;
 } {
   const fallback = {
     tree: createDefaultLayoutTree(),
@@ -108,6 +112,7 @@ function decodePersistedState(persisted: unknown): {
     explorerDock: "right" as ExplorerDock,
     explorerWorkspaceOpen: false,
     terminalDock: "drawer" as TerminalDock,
+    kapaOpen: false,
   };
   if (!persisted || typeof persisted !== "object") return fallback;
   const record = persisted as Record<string, unknown>;
@@ -131,18 +136,22 @@ function decodePersistedState(persisted: unknown): {
       : hasPanelInTree(tree, "terminal")
         ? "workspace"
         : "drawer";
+  const kapaOpen = record.kapaOpen === true;
   const isCustomLayout =
     record.isCustomLayout === true ||
     explorerDock === "workspace" ||
     terminalDock === "workspace" ||
+    kapaOpen ||
     hasPanelInTree(tree, "explorer") ||
-    hasPanelInTree(tree, "terminal");
+    hasPanelInTree(tree, "terminal") ||
+    hasPanelInTree(tree, "kapa");
   return {
     tree,
     isCustomLayout,
     explorerDock,
     explorerWorkspaceOpen,
     terminalDock,
+    kapaOpen,
   };
 }
 
@@ -155,6 +164,7 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
       explorerDock: "right",
       explorerWorkspaceOpen: false,
       terminalDock: "drawer",
+      kapaOpen: false,
       dragging: null,
       availability: DEFAULT_AVAILABILITY,
 
@@ -248,6 +258,7 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
             ...(sourcePanelId === "terminal" || targetId === "terminal"
               ? { terminalDock: "workspace" as const }
               : {}),
+            ...(sourcePanelId === "kapa" ? { kapaOpen: true } : {}),
           };
         }),
 
@@ -316,6 +327,27 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
           };
         }),
 
+      setKapaOpen: (open) =>
+        set((state) => {
+          if (open) {
+            const targetId = hasPanelInTree(state.tree, "right-panel") ? "right-panel" : "chat";
+            const nextTree = hasPanelInTree(state.tree, "kapa")
+              ? state.tree
+              : movePanelInTree(state.tree, "kapa", targetId, "right");
+            return {
+              tree: nextTree,
+              isCustomLayout: true,
+              kapaOpen: true,
+            };
+          }
+          return { kapaOpen: false };
+        }),
+
+      toggleKapaOpen: () => {
+        const current = get().kapaOpen;
+        get().setKapaOpen(!current);
+      },
+
       setAvailability: (patch) =>
         set((state) => {
           const next = { ...state.availability, ...patch };
@@ -339,6 +371,7 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
           explorerDock: "right",
           explorerWorkspaceOpen: false,
           terminalDock: "drawer",
+          kapaOpen: false,
           dragging: null,
         }),
     }),
@@ -354,6 +387,7 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
         explorerDock: state.explorerDock,
         explorerWorkspaceOpen: state.explorerWorkspaceOpen,
         terminalDock: state.terminalDock,
+        kapaOpen: state.kapaOpen,
       }),
       migrate: (persistedState) => decodePersistedState(persistedState),
     },
@@ -366,6 +400,7 @@ function resolveVisibleWorkspacePanels(input: {
   readonly explorerDock: ExplorerDock;
   readonly explorerWorkspaceOpen: boolean;
   readonly terminalDock: TerminalDock;
+  readonly kapaOpen: boolean;
 }): Set<WorkspacePanelId> {
   const visible = new Set<WorkspacePanelId>();
   if (input.sidebarOpen) visible.add("sidebar");
@@ -392,6 +427,9 @@ function resolveVisibleWorkspacePanels(input: {
   ) {
     visible.add("terminal");
   }
+  if (input.kapaOpen && !input.availability.rightPanelMaximized) {
+    visible.add("kapa");
+  }
   return visible;
 }
 
@@ -406,6 +444,7 @@ export function useComputedWorkspaceLayout(
     (state) => state.explorerWorkspaceOpen,
   );
   const terminalDock = useWorkspacePanelLayoutStore((state) => state.terminalDock);
+  const kapaOpen = useWorkspacePanelLayoutStore((state) => state.kapaOpen);
   const availability = useWorkspacePanelLayoutStore((state) => state.availability);
 
   const active = !isMobile && isCustomLayout;
@@ -423,6 +462,7 @@ export function useComputedWorkspaceLayout(
     explorerDock,
     explorerWorkspaceOpen,
     terminalDock,
+    kapaOpen,
   });
   const pruned = pruneLayoutTree(tree, visiblePanels);
   const layout = computeLayoutRects(pruned);

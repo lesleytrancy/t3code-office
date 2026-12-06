@@ -77,6 +77,10 @@ function shouldPreserveOriginHeader(policy: MainWindowRequestHeaderPolicy, url: 
   ) {
     return true;
   }
+  // Supabase Auth/REST/Storage only emit Access-Control-Allow-Origin when Origin is sent.
+  if (hostname === "supabase.co" || hostname.endsWith(".supabase.co")) {
+    return true;
+  }
   if (!policy.isDevelopment) return false;
   if (policy.devServerOrigin !== undefined && toHttpOrigin(url) === policy.devServerOrigin) {
     return true;

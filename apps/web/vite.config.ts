@@ -46,6 +46,11 @@ const configuredClerkCliOAuthClientId = repoEnv.VITE_CLERK_CLI_OAUTH_CLIENT_ID?.
 const configuredRelayTracingUrl = repoEnv.VITE_RELAY_OTLP_TRACES_URL?.trim() || "";
 const configuredRelayTracingDataset = repoEnv.VITE_RELAY_OTLP_TRACES_DATASET?.trim() || "";
 const configuredRelayTracingToken = repoEnv.VITE_RELAY_OTLP_TRACES_TOKEN?.trim() || "";
+const configuredSupabaseUrl = repoEnv.VITE_SUPABASE_URL?.trim() || "";
+const configuredSupabaseAnonKey = repoEnv.VITE_SUPABASE_ANON_KEY?.trim() || "";
+const configuredSupabaseEmail = repoEnv.VITE_SUPABASE_EMAIL?.trim() || "";
+const configuredSupabasePassword = repoEnv.VITE_SUPABASE_PASSWORD?.trim() || "";
+const configuredCollabSender = repoEnv.VITE_COLLAB_SENDER?.trim() || "";
 const configuredHostedAppChannel = process.env.VITE_HOSTED_APP_CHANNEL?.trim() || "";
 const configuredReleaseChannel =
   process.env.T3CODE_BUILT_DEV === "1" ? "dev" : process.env.VITE_RELEASE_CHANNEL?.trim() || "";
@@ -474,6 +479,11 @@ export default defineConfig(({ command, mode }) => {
       ),
       "import.meta.env.VITE_RELEASE_CHANNEL": JSON.stringify(configuredReleaseChannel),
       "import.meta.env.APP_VERSION": JSON.stringify(configuredAppVersion),
+      "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(configuredSupabaseUrl),
+      "import.meta.env.VITE_SUPABASE_ANON_KEY": JSON.stringify(configuredSupabaseAnonKey),
+      "import.meta.env.VITE_SUPABASE_EMAIL": JSON.stringify(configuredSupabaseEmail),
+      "import.meta.env.VITE_SUPABASE_PASSWORD": JSON.stringify(configuredSupabasePassword),
+      "import.meta.env.VITE_COLLAB_SENDER": JSON.stringify(configuredCollabSender),
     },
     resolve: {
       tsconfigPaths: true,
