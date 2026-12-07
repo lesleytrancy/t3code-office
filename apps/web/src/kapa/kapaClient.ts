@@ -13,15 +13,15 @@ export const DEFAULT_KAPA_PROJECT_TEMPLATE = [
   "# Overview",
   "",
   "## Functions",
-  "[] First task to build",
+  "1 [] First high-priority task to build",
   "  Optional note or description indented underneath",
-  "[/] Task currently in progress",
+  "2 [/] Task currently in progress",
   "",
   "## Ideas",
   "- Plain bullet notes stay bullets",
   "",
   "## Bugs",
-  "[x] Completed issue",
+  "4 [x] Completed issue",
   "",
 ].join("\n");
 

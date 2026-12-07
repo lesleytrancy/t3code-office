@@ -1,36 +1,38 @@
 /**
- * kapaMarkdown.ts — Auto-task markdown parser, 3-state task mutator, and
- * rich block parser (headings, tables, images, code blocks, Mermaid diagrams).
+ * kapaMarkdown.ts — Priority-based & explicit-bracket task markdown parser,
+ * 3-state task mutator, nested collapsible section tree, block reorder helper,
+ * and rich block parser (headings, tables, images, code blocks, Mermaid diagrams).
  *
- * Compatible with Day Planner's collab-markdown.js grammar:
- *   - Unindented plain lines (not heading, bullet, numbered list, hr, code fence,
- *     table, or standalone image) are automatically `new` tasks.
- *   - Explicit status prefixes work at any indent level:
- *       [ ] or - [ ]  -> 'new'
- *       [/] or - [/]  -> 'working_on' (also accepts [~])
- *       [x] or - [x]  -> 'completed'  (also accepts [X])
- *   - Indented lines without an explicit checkbox under a task render as
- *     quieter description/detail lines.
- *   - Plain `- ` / `* ` / `+ ` lines stay ordinary bullets.
+ * Task syntax:
+ *   - Priority task: starts with 1-5 followed by a space (1 = highest/red, 5 = lowest/purple).
+ *     Examples: `1 Ship release`, `1 [] Ship release`, `2 [/] Wire drag`, `5 [x] Polish`
+ *     Exiting edit mode automatically inserts `[]` on bare priority tasks (`1 Foo` -> `1 [] Foo`).
+ *   - Legacy explicit bracketed tasks without a priority number (`[]`, `[ ]`, `[/]`, `[x]`)
+ *     continue to parse with `priority: null`.
+ *   - Indented lines without a task prefix under a task render as quieter detail lines.
+ *   - Plain `- ` / `* ` / `+ ` lines stay ordinary bullets; `1. ` lines stay numbered lists.
  */
 
 export type KapaTaskStatus = "new" | "working_on" | "completed";
+export type KapaTaskPriority = 1 | 2 | 3 | 4 | 5;
 
 export type KapaTableAlign = "left" | "center" | "right" | null;
 
 export type KapaMarkdownBlock =
-  | { readonly type: "blank"; readonly line: number }
+  | { readonly type: "blank"; readonly line: number; readonly endLine: number }
   | {
       readonly type: "heading";
       readonly line: number;
+      readonly endLine: number;
       readonly level: number;
       readonly text: string;
       readonly key: string;
     }
-  | { readonly type: "hr"; readonly line: number }
+  | { readonly type: "hr"; readonly line: number; readonly endLine: number }
   | {
       readonly type: "code";
       readonly line: number;
+      readonly endLine: number;
       readonly language: string;
       readonly code: string;
       readonly isMermaid: boolean;
@@ -38,6 +40,7 @@ export type KapaMarkdownBlock =
   | {
       readonly type: "table";
       readonly line: number;
+      readonly endLine: number;
       readonly headers: readonly string[];
       readonly alignments: readonly KapaTableAlign[];
       readonly rows: readonly (readonly string[])[];
@@ -45,13 +48,17 @@ export type KapaMarkdownBlock =
   | {
       readonly type: "image";
       readonly line: number;
+      readonly endLine: number;
       readonly alt: string;
       readonly src: string;
     }
   | {
       readonly type: "task";
       readonly line: number;
+      readonly endLine: number;
       readonly indent: number;
+      readonly priority: KapaTaskPriority | null;
+      readonly hasBrackets: boolean;
       readonly status: KapaTaskStatus;
       readonly text: string;
       readonly rawLine: string;
@@ -62,12 +69,14 @@ export type KapaMarkdownBlock =
   | {
       readonly type: "bullet";
       readonly line: number;
+      readonly endLine: number;
       readonly indent: number;
       readonly text: string;
     }
   | {
       readonly type: "numbered";
       readonly line: number;
+      readonly endLine: number;
       readonly indent: number;
       readonly number: string;
       readonly text: string;
@@ -75,12 +84,14 @@ export type KapaMarkdownBlock =
   | {
       readonly type: "detail";
       readonly line: number;
+      readonly endLine: number;
       readonly indent: number;
       readonly text: string;
     }
   | {
       readonly type: "text";
       readonly line: number;
+      readonly endLine: number;
       readonly indent: number;
       readonly text: string;
     };
@@ -88,6 +99,14 @@ export type KapaMarkdownBlock =
 export interface KapaMarkdownSection {
   readonly heading: Extract<KapaMarkdownBlock, { readonly type: "heading" }> | null;
   readonly items: readonly KapaMarkdownBlock[];
+}
+
+export interface KapaMarkdownSectionNode {
+  readonly id: string;
+  readonly heading: Extract<KapaMarkdownBlock, { readonly type: "heading" }> | null;
+  readonly items: readonly KapaMarkdownBlock[];
+  readonly children: readonly KapaMarkdownSectionNode[];
+  readonly depth: number;
 }
 
 export type KapaInlineToken =
@@ -99,6 +118,9 @@ export type KapaInlineToken =
   | { readonly type: "link"; readonly label: string; readonly href: string };
 
 const RE_HEADING = /^(#{1,6})\s+(.+)$/;
+const RE_PRIORITY_BRACKETED_TASK =
+  /^([ \t]*)([1-5])[ \t]+(?:([-+*])[ \t]+)?\[([xX/~ ]?)\](?:[ \t]+(.*))?$/;
+const RE_PRIORITY_BARE_TASK = /^([ \t]*)([1-5])[ \t]+(\S.*)$/;
 const RE_EXPLICIT_TASK = /^([ \t]*)(?:([-+*])\s+)?\[([xX/~ ]?)\](?:\s+(.*))?$/;
 const RE_BULLET = /^([ \t]*)([-+*])\s+(.*)$/;
 const RE_NUMBERED = /^([ \t]*)(\d+)\.\s+(.*)$/;
@@ -250,6 +272,87 @@ export function normalizeTaskTextKey(text: string): string {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+function parsePriorityNumber(raw: string | undefined): KapaTaskPriority | null {
+  switch (raw) {
+    case "1":
+      return 1;
+    case "2":
+      return 2;
+    case "3":
+      return 3;
+    case "4":
+      return 4;
+    case "5":
+      return 5;
+    default:
+      return null;
+  }
+}
+
+interface ParsedTaskLine {
+  readonly indentRaw: string;
+  readonly priority: KapaTaskPriority | null;
+  readonly bullet: string | undefined;
+  readonly hasBrackets: boolean;
+  readonly checkboxChar: string;
+  readonly rest: string;
+}
+
+function parseTaskLine(line: string): ParsedTaskLine | null {
+  const priorityBracketed = line.match(RE_PRIORITY_BRACKETED_TASK);
+  if (priorityBracketed) {
+    return {
+      indentRaw: priorityBracketed[1] ?? "",
+      priority: parsePriorityNumber(priorityBracketed[2]),
+      bullet: priorityBracketed[3],
+      hasBrackets: true,
+      checkboxChar: priorityBracketed[4] ?? "",
+      rest: priorityBracketed[5] ?? "",
+    };
+  }
+
+  const priorityBare = line.match(RE_PRIORITY_BARE_TASK);
+  if (priorityBare) {
+    return {
+      indentRaw: priorityBare[1] ?? "",
+      priority: parsePriorityNumber(priorityBare[2]),
+      bullet: undefined,
+      hasBrackets: false,
+      checkboxChar: "",
+      rest: priorityBare[3] ?? "",
+    };
+  }
+
+  const explicit = line.match(RE_EXPLICIT_TASK);
+  if (explicit) {
+    return {
+      indentRaw: explicit[1] ?? "",
+      priority: null,
+      bullet: explicit[2],
+      hasBrackets: true,
+      checkboxChar: explicit[3] ?? "",
+      rest: explicit[4] ?? "",
+    };
+  }
+
+  return null;
+}
+
+function formatTaskLine(input: {
+  readonly indentRaw: string;
+  readonly priority: KapaTaskPriority | null;
+  readonly bullet: string | undefined;
+  readonly checkboxChar: string;
+  readonly rest: string;
+}): string {
+  const parts: string[] = [];
+  if (input.priority !== null) parts.push(String(input.priority));
+  if (input.bullet) parts.push(input.bullet);
+  parts.push(`[${input.checkboxChar}]`);
+  if (input.rest) parts.push(input.rest);
+  return `${input.indentRaw}${parts.join(" ")}`;
+}
+
 export function setLineTaskStatus(
   markdown: string,
   lineIndex: number,
@@ -273,22 +376,44 @@ export function setLineTaskStatus(
     return `${parsed.text}${formatTaskMetaSuffix({ createdAt, completedAt })}`;
   };
 
-  const explicit = line.match(RE_EXPLICIT_TASK);
-  if (explicit) {
-    const [, indent = "", bullet, currentChar = " ", rest = ""] = explicit;
-    const currentStatus = checkboxCharToStatus(currentChar);
+  const parsedTask = parseTaskLine(line);
+  if (parsedTask) {
+    const currentStatus = checkboxCharToStatus(parsedTask.checkboxChar);
     const nextStatus = targetStatus ?? nextTaskStatus(currentStatus);
-    const nextRest = formatRestWithDates(rest, nextStatus);
-    const suffix = nextRest ? ` ${nextRest}` : "";
-    if (bullet) {
-      lines[lineIndex] = `${indent}${bullet} [${statusToCheckboxChar(nextStatus)}]${suffix}`;
-    } else {
-      lines[lineIndex] = `${indent}[${statusToCheckboxChar(nextStatus)}]${suffix}`;
-    }
+    const nextRest = formatRestWithDates(parsedTask.rest, nextStatus);
+    lines[lineIndex] = formatTaskLine({
+      indentRaw: parsedTask.indentRaw,
+      priority: parsedTask.priority,
+      bullet: parsedTask.bullet,
+      checkboxChar: statusToCheckboxChar(nextStatus),
+      rest: nextRest,
+    });
     return lines.join("\n");
   }
 
   return markdown;
+}
+
+export function normalizeTaskBrackets(markdown: string): string {
+  const lines = String(markdown ?? "").split("\n");
+  let changed = false;
+
+  for (const block of parseProjectMarkdown(markdown)) {
+    if (block.type !== "task" || block.hasBrackets) continue;
+    const line = lines[block.line] ?? "";
+    const parsedTask = parseTaskLine(line);
+    if (!parsedTask || parsedTask.hasBrackets) continue;
+    lines[block.line] = formatTaskLine({
+      indentRaw: parsedTask.indentRaw,
+      priority: parsedTask.priority,
+      bullet: parsedTask.bullet,
+      checkboxChar: "",
+      rest: parsedTask.rest,
+    });
+    changed = true;
+  }
+
+  return changed ? lines.join("\n") : markdown;
 }
 
 export function stampNewTaskDates(
@@ -329,14 +454,22 @@ export function stampNewTaskDates(
     if (createdAt === block.createdAt && completedAt === block.completedAt) continue;
 
     const line = lines[block.line] ?? "";
-    const explicit = line.match(RE_EXPLICIT_TASK);
-    if (explicit) {
-      const [, indent = "", bullet, currentChar = " ", rest = ""] = explicit;
-      const parsed = splitTaskTextAndMeta(rest);
+    const parsedTask = parseTaskLine(line);
+    if (parsedTask) {
+      const parsed = splitTaskTextAndMeta(parsedTask.rest);
       const nextRest = `${parsed.text}${formatTaskMetaSuffix({ createdAt, completedAt })}`;
-      lines[block.line] = bullet
-        ? `${indent}${bullet} [${currentChar}]${nextRest ? ` ${nextRest}` : ""}`
-        : `${indent}[${currentChar}]${nextRest ? ` ${nextRest}` : ""}`;
+      if (parsedTask.hasBrackets) {
+        lines[block.line] = formatTaskLine({
+          indentRaw: parsedTask.indentRaw,
+          priority: parsedTask.priority,
+          bullet: parsedTask.bullet,
+          checkboxChar: parsedTask.checkboxChar,
+          rest: nextRest,
+        });
+      } else {
+        const prefix = parsedTask.priority !== null ? `${parsedTask.priority} ` : "";
+        lines[block.line] = `${parsedTask.indentRaw}${prefix}${nextRest}`;
+      }
       changed = true;
     } else {
       const parsed = splitTaskTextAndMeta(line);
@@ -376,10 +509,12 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
         codeLines.push(lines[i] ?? "");
         i += 1;
       }
+      const endLine = i < lines.length ? i : Math.max(startLine, lines.length - 1);
       if (i < lines.length) i += 1;
       blocks.push({
         type: "code",
         line: startLine,
+        endLine,
         language,
         code: codeLines.join("\n"),
         isMermaid: language.toLowerCase() === "mermaid",
@@ -389,7 +524,7 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
     }
 
     if (!line.trim()) {
-      blocks.push({ type: "blank", line: i });
+      blocks.push({ type: "blank", line: i, endLine: i });
       lastWasTask = false;
       i += 1;
       continue;
@@ -402,6 +537,7 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
       blocks.push({
         type: "heading",
         line: i,
+        endLine: i,
         level,
         text,
         key: `${i}:${level}:${text.trim().toLowerCase()}`,
@@ -412,7 +548,7 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
     }
 
     if (RE_HR.test(line)) {
-      blocks.push({ type: "hr", line: i });
+      blocks.push({ type: "hr", line: i, endLine: i });
       lastWasTask = false;
       i += 1;
       continue;
@@ -436,6 +572,7 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
       blocks.push({
         type: "table",
         line: startLine,
+        endLine: i - 1,
         headers,
         alignments,
         rows,
@@ -449,6 +586,7 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
       blocks.push({
         type: "image",
         line: i,
+        endLine: i,
         alt: standaloneImage[1] ?? "",
         src: standaloneImage[2] ?? "",
       });
@@ -457,15 +595,18 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
       continue;
     }
 
-    const explicitTask = line.match(RE_EXPLICIT_TASK);
-    if (explicitTask) {
-      const indent = indentLevel(explicitTask[1]);
-      const parsed = splitTaskTextAndMeta(explicitTask[4] ?? "");
+    const parsedTask = parseTaskLine(line);
+    if (parsedTask) {
+      const indent = indentLevel(parsedTask.indentRaw);
+      const parsed = splitTaskTextAndMeta(parsedTask.rest);
       blocks.push({
         type: "task",
         line: i,
+        endLine: i,
         indent,
-        status: checkboxCharToStatus(explicitTask[3] ?? " "),
+        priority: parsedTask.priority,
+        hasBrackets: parsedTask.hasBrackets,
+        status: checkboxCharToStatus(parsedTask.checkboxChar),
         text: parsed.text,
         rawLine: line,
         taskKey: makeTaskKey(parsed.text),
@@ -483,6 +624,7 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
       blocks.push({
         type: "bullet",
         line: i,
+        endLine: i,
         indent: indentLevel(bullet[1]),
         text: bullet[3] ?? "",
       });
@@ -495,6 +637,7 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
       blocks.push({
         type: "numbered",
         line: i,
+        endLine: i,
         indent: indentLevel(numbered[1]),
         number: numbered[2] ?? "1",
         text: numbered[3] ?? "",
@@ -509,6 +652,7 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
       blocks.push({
         type: lastWasTask && indent > lastTaskIndent ? "detail" : "text",
         line: i,
+        endLine: i,
         indent,
         text: line.trimStart(),
       });
@@ -519,6 +663,7 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
     blocks.push({
       type: "text",
       line: i,
+      endLine: i,
       indent: 0,
       text: line,
     });
@@ -549,6 +694,99 @@ export function buildMarkdownSections(blocks: readonly KapaMarkdownBlock[]): Kap
     sections.push({ heading: currentHeading, items: currentItems });
   }
   return sections;
+}
+
+interface MutableSectionNode {
+  id: string;
+  heading: Extract<KapaMarkdownBlock, { readonly type: "heading" }> | null;
+  items: KapaMarkdownBlock[];
+  children: MutableSectionNode[];
+  depth: number;
+}
+
+export function buildMarkdownSectionTree(
+  blocks: readonly KapaMarkdownBlock[],
+): KapaMarkdownSectionNode[] {
+  const rootNodes: MutableSectionNode[] = [];
+  const headingStack: MutableSectionNode[] = [];
+  let introNode: MutableSectionNode | null = null;
+
+  for (const block of blocks) {
+    if (block.type === "heading") {
+      while (headingStack.length > 0) {
+        const top = headingStack[headingStack.length - 1];
+        if (!top?.heading || top.heading.level < block.level) break;
+        headingStack.pop();
+      }
+      const parent = headingStack[headingStack.length - 1] ?? null;
+      const node: MutableSectionNode = {
+        id: block.key,
+        heading: block,
+        items: [],
+        children: [],
+        depth: parent ? parent.depth + 1 : 0,
+      };
+      if (parent) {
+        parent.children.push(node);
+      } else {
+        rootNodes.push(node);
+      }
+      headingStack.push(node);
+    } else {
+      const current = headingStack[headingStack.length - 1];
+      if (current) {
+        current.items.push(block);
+      } else {
+        if (!introNode) {
+          introNode = {
+            id: "intro",
+            heading: null,
+            items: [],
+            children: [],
+            depth: 0,
+          };
+          rootNodes.push(introNode);
+        }
+        introNode.items.push(block);
+      }
+    }
+  }
+
+  return rootNodes;
+}
+
+export function moveMarkdownBlock(
+  markdown: string,
+  sourceRange: { readonly startLine: number; readonly endLine: number },
+  target: { readonly line: number; readonly position: "before" | "after" },
+): string {
+  const lines = String(markdown ?? "").split("\n");
+  const { startLine, endLine } = sourceRange;
+  if (
+    startLine < 0 ||
+    endLine < startLine ||
+    endLine >= lines.length ||
+    target.line < 0 ||
+    target.line >= lines.length
+  ) {
+    return markdown;
+  }
+  if (target.line >= startLine && target.line <= endLine) {
+    return markdown;
+  }
+
+  const rawInsertIndex = target.position === "before" ? target.line : target.line + 1;
+  if (rawInsertIndex === startLine || rawInsertIndex === endLine + 1) {
+    return markdown;
+  }
+
+  const movedLines = lines.slice(startLine, endLine + 1);
+  const remaining = [...lines.slice(0, startLine), ...lines.slice(endLine + 1)];
+  const adjustedInsertIndex =
+    rawInsertIndex > endLine ? rawInsertIndex - movedLines.length : rawInsertIndex;
+  const clampedInsertIndex = Math.max(0, Math.min(remaining.length, adjustedInsertIndex));
+  remaining.splice(clampedInsertIndex, 0, ...movedLines);
+  return remaining.join("\n");
 }
 
 export function parseInlineMarkdown(text: string): KapaInlineToken[] {

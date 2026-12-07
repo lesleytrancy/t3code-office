@@ -1,4 +1,21 @@
 import {
+  closestCenter,
+  defaultDropAnimationSideEffects,
+  DndContext,
+  DragOverlay,
+  MeasuringStrategy,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+  type DropAnimation,
+} from "@dnd-kit/core";
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
   AlertTriangleIcon,
   CheckCircle2Icon,
   CheckIcon,
@@ -6,6 +23,7 @@ import {
   CircleDotIcon,
   CircleIcon,
   CopyIcon,
+  GripVerticalIcon,
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -16,6 +34,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import {
   AlertDialog,
@@ -33,12 +52,16 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import type { KapaProjectRow } from "~/kapa/kapaClient";
 import {
-  buildMarkdownSections,
+  buildMarkdownSectionTree,
   formatConciseTaskDate,
+  moveMarkdownBlock,
+  normalizeTaskBrackets,
   parseInlineMarkdown,
   parseProjectMarkdown,
   statusLabel,
   type KapaMarkdownBlock,
+  type KapaMarkdownSectionNode,
+  type KapaTaskPriority,
   type KapaTaskStatus,
 } from "~/kapa/kapaMarkdown";
 import {
@@ -54,6 +77,135 @@ import { KapaMermaidBlock } from "./KapaMermaidBlock";
 import { KapaUnseenDot } from "./KapaUnseenDot";
 
 const COLLAPSE_DRAG_THRESHOLD_PX = 64;
+const INDENT_STEP_PX = 20;
+
+const SORTABLE_TRANSITION = {
+  duration: 220,
+  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+};
+
+const DROP_ANIMATION: DropAnimation = {
+  duration: 200,
+  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+  sideEffects: defaultDropAnimationSideEffects({
+    styles: {
+      active: {
+        opacity: "0.3",
+      },
+    },
+  }),
+};
+
+const DND_MEASURING_CONFIG = {
+  droppable: {
+    strategy: MeasuringStrategy.Always,
+  },
+};
+
+const DND_MODIFIERS = [restrictToVerticalAxis];
+
+type SortableEntry =
+  | { readonly kind: "heading"; readonly line: number; readonly sectionId: string }
+  | { readonly kind: "block"; readonly block: KapaMarkdownBlock };
+
+function headingSortableId(line: number): string {
+  return `heading:${line}`;
+}
+
+function blockSortableId(line: number): string {
+  return `block:${line}`;
+}
+
+function isDraggableBlock(block: KapaMarkdownBlock): boolean {
+  return block.type !== "heading" && block.type !== "blank";
+}
+
+function collectVisibleSortables(
+  nodes: readonly KapaMarkdownSectionNode[],
+  collapsedSections: Readonly<Record<string, boolean>>,
+): {
+  readonly ids: string[];
+  readonly entries: Map<string, SortableEntry>;
+} {
+  const ids: string[] = [];
+  const entries = new Map<string, SortableEntry>();
+
+  const visit = (node: KapaMarkdownSectionNode) => {
+    if (node.heading) {
+      const id = headingSortableId(node.heading.line);
+      ids.push(id);
+      entries.set(id, { kind: "heading", line: node.heading.line, sectionId: node.id });
+    }
+    const isCollapsed = node.heading ? Boolean(collapsedSections[node.id]) : false;
+    if (isCollapsed) return;
+
+    for (const item of node.items) {
+      if (isDraggableBlock(item)) {
+        const id = blockSortableId(item.line);
+        ids.push(id);
+        entries.set(id, { kind: "block", block: item });
+      }
+    }
+    for (const child of node.children) {
+      visit(child);
+    }
+  };
+
+  for (const root of nodes) {
+    visit(root);
+  }
+  return { ids, entries };
+}
+
+function priorityDotClass(priority: KapaTaskPriority): string {
+  switch (priority) {
+    case 1:
+      return "bg-red-500 ring-red-500/25";
+    case 2:
+      return "bg-orange-500 ring-orange-500/25";
+    case 3:
+      return "bg-amber-400 ring-amber-400/25";
+    case 4:
+      return "bg-sky-500 ring-sky-500/25";
+    case 5:
+      return "bg-purple-500 ring-purple-500/25";
+  }
+}
+
+function priorityLabel(priority: KapaTaskPriority): string {
+  switch (priority) {
+    case 1:
+      return "Priority 1 (Highest)";
+    case 2:
+      return "Priority 2 (High)";
+    case 3:
+      return "Priority 3 (Medium)";
+    case 4:
+      return "Priority 4 (Low)";
+    case 5:
+      return "Priority 5 (Lowest)";
+  }
+}
+
+function IndentGuides({ indent }: { readonly indent: number }) {
+  if (indent <= 0) return null;
+  const levels: number[] = [];
+  for (let i = 0; i < indent; i += 1) {
+    levels.push(i);
+  }
+  return (
+    <>
+      {levels.map((level) => (
+        <span
+          key={level}
+          aria-hidden="true"
+          style={{ left: `${level * INDENT_STEP_PX + 9}px` }}
+          className="pointer-events-none absolute inset-y-0 w-px bg-border/60"
+        />
+      ))}
+    </>
+  );
+}
 
 function renderInlineTokens(text: string): ReactNode {
   const tokens = parseInlineMarkdown(text);
@@ -100,6 +252,7 @@ function renderInlineTokens(text: string): ReactNode {
             href={token.href}
             target="_blank"
             rel="noopener noreferrer"
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
             className="text-sky-600 underline decoration-sky-500/40 underline-offset-2 transition-colors hover:text-sky-500 dark:text-sky-400"
           >
@@ -124,6 +277,9 @@ function TaskStatusButton({
       aria-label={label}
       title={label}
       data-kapa-task-status={status}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+      }}
       onMouseDown={(event) => {
         // Prevent rapid multi-clicks from starting browser text selection on the task label.
         event.preventDefault();
@@ -188,6 +344,7 @@ function KapaCodeBlock({
           variant="ghost"
           size="icon-xs"
           aria-label="Copy code"
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={handleCopy}
           onDoubleClick={(event) => event.stopPropagation()}
         >
@@ -208,11 +365,41 @@ function KapaCodeBlock({
 function headingClassForLevel(level: number): string {
   switch (level) {
     case 1:
-      return "text-[13px] font-semibold text-foreground";
+      return "text-[17px] leading-snug font-bold tracking-[-0.02em] text-foreground";
     case 2:
-      return "text-xs font-semibold tracking-tight text-foreground";
+      return "text-[14.5px] leading-snug font-semibold tracking-[-0.015em] text-foreground/95";
+    case 3:
+      return "text-[13px] leading-snug font-semibold tracking-[-0.01em] text-foreground/90";
+    case 4:
+      return "text-xs leading-snug font-semibold text-foreground/85";
     default:
-      return "text-xs font-medium text-foreground/90";
+      return "text-[11px] leading-snug font-semibold uppercase tracking-[0.04em] text-muted-foreground";
+  }
+}
+
+function headingSpacingForLevel(level: number): string {
+  switch (level) {
+    case 1:
+      return "mt-3 mb-0.5 first:mt-0";
+    case 2:
+      return "mt-2.5 mb-0.5 first:mt-0.5";
+    case 3:
+      return "mt-2 mb-0.5 first:mt-0.5";
+    default:
+      return "mt-1.5 mb-0.5 first:mt-0.5";
+  }
+}
+
+function headingChevronClassForLevel(level: number): string {
+  switch (level) {
+    case 1:
+      return "size-3.5 text-foreground/75";
+    case 2:
+      return "size-3.5 text-muted-foreground";
+    case 3:
+      return "size-3 text-muted-foreground";
+    default:
+      return "size-2.5 text-muted-foreground/85";
   }
 }
 
@@ -383,6 +570,7 @@ function KapaBlockRenderer({
       return (
         <div
           data-kapa-task-line={block.line}
+          data-kapa-task-priority={block.priority ?? undefined}
           onDoubleClick={(event) => {
             event.stopPropagation();
             onDoubleClickLine(lineNumber);
@@ -392,12 +580,27 @@ function KapaBlockRenderer({
               onHoverTask(projectId, block.taskKey);
             }
           }}
-          style={block.indent > 0 ? { paddingLeft: `${block.indent * 16}px` } : undefined}
+          style={
+            block.indent > 0 ? { paddingLeft: `${block.indent * INDENT_STEP_PX + 6}px` } : undefined
+          }
           className={cn(
-            "group/task flex items-start gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-accent/45",
+            "group/task relative flex items-start gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-accent/45",
             isUnseen && "bg-sky-500/6",
           )}
         >
+          <IndentGuides indent={block.indent} />
+          {block.priority !== null ? (
+            <span
+              data-kapa-priority-dot={block.priority}
+              title={priorityLabel(block.priority)}
+              aria-label={priorityLabel(block.priority)}
+              className={cn(
+                "mt-[5.5px] size-2 shrink-0 rounded-full ring-2 transition-opacity",
+                priorityDotClass(block.priority),
+                block.status === "completed" && "opacity-45",
+              )}
+            />
+          ) : null}
           <TaskStatusButton status={block.status} onClick={() => onToggleTask(block.line)} />
           <div
             className={cn(
@@ -428,19 +631,22 @@ function KapaBlockRenderer({
         </div>
       );
     }
-    case "detail":
+    case "detail": {
+      const detailIndent = Math.max(1, block.indent);
       return (
         <div
           onDoubleClick={(event) => {
             event.stopPropagation();
             onDoubleClickLine(lineNumber);
           }}
-          style={{ paddingLeft: `${Math.max(1, block.indent) * 16 + 14}px` }}
-          className="px-1.5 py-0.5 text-[11px] leading-relaxed text-muted-foreground break-words"
+          style={{ paddingLeft: `${detailIndent * INDENT_STEP_PX + 14}px` }}
+          className="relative px-1.5 py-0.5 text-[11px] leading-relaxed text-muted-foreground break-words"
         >
+          <IndentGuides indent={detailIndent} />
           {renderInlineTokens(block.text)}
         </div>
       );
+    }
     case "bullet":
       return (
         <div
@@ -448,9 +654,12 @@ function KapaBlockRenderer({
             event.stopPropagation();
             onDoubleClickLine(lineNumber);
           }}
-          style={block.indent > 0 ? { paddingLeft: `${block.indent * 16}px` } : undefined}
-          className="flex items-start gap-2 px-1.5 py-0.5 text-xs leading-relaxed text-foreground/90"
+          style={
+            block.indent > 0 ? { paddingLeft: `${block.indent * INDENT_STEP_PX + 6}px` } : undefined
+          }
+          className="relative flex items-start gap-2 px-1.5 py-0.5 text-xs leading-relaxed text-foreground/90"
         >
+          <IndentGuides indent={block.indent} />
           <span
             className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground/70"
             aria-hidden="true"
@@ -465,9 +674,12 @@ function KapaBlockRenderer({
             event.stopPropagation();
             onDoubleClickLine(lineNumber);
           }}
-          style={block.indent > 0 ? { paddingLeft: `${block.indent * 16}px` } : undefined}
-          className="flex items-start gap-2 px-1.5 py-0.5 text-xs leading-relaxed text-foreground/90"
+          style={
+            block.indent > 0 ? { paddingLeft: `${block.indent * INDENT_STEP_PX + 6}px` } : undefined
+          }
+          className="relative flex items-start gap-2 px-1.5 py-0.5 text-xs leading-relaxed text-foreground/90"
         >
+          <IndentGuides indent={block.indent} />
           <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
             {block.number}.
           </span>
@@ -481,15 +693,244 @@ function KapaBlockRenderer({
             event.stopPropagation();
             onDoubleClickLine(lineNumber);
           }}
-          style={block.indent > 0 ? { paddingLeft: `${block.indent * 16}px` } : undefined}
-          className="px-1.5 py-0.5 text-xs leading-relaxed text-foreground/90 break-words"
+          style={
+            block.indent > 0 ? { paddingLeft: `${block.indent * INDENT_STEP_PX + 6}px` } : undefined
+          }
+          className="relative px-1.5 py-0.5 text-xs leading-relaxed text-foreground/90 break-words"
         >
+          <IndentGuides indent={block.indent} />
           {renderInlineTokens(block.text)}
         </div>
       );
     case "heading":
       return null;
   }
+}
+
+interface KapaViewerHandlers {
+  readonly projectId: string;
+  readonly projectCreatedAt: string;
+  readonly projectUpdatedAt: string;
+  readonly unseenTaskKeys: ReadonlySet<string>;
+  readonly onToggleTask: (lineIndex: number) => void;
+  readonly onHoverTask: (projectId: string, taskKey: string) => void;
+  readonly onDoubleClickLine: (lineNumber: number) => void;
+}
+
+function SortableBlockItem({
+  block,
+  disabled,
+  handlers,
+}: {
+  readonly block: KapaMarkdownBlock;
+  readonly disabled: boolean;
+  readonly handlers: KapaViewerHandlers;
+}) {
+  const id = blockSortableId(block.line);
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled,
+    transition: SORTABLE_TRANSITION,
+  });
+
+  const style = {
+    transform: CSS.Translate.toString(transform),
+    transition,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      data-kapa-draggable-line={block.line}
+      className={cn(
+        "group/drag relative rounded-lg transition-colors",
+        isDragging
+          ? "z-10 bg-primary/8 opacity-30 ring-1 ring-inset ring-primary/30"
+          : "cursor-grab active:cursor-grabbing",
+      )}
+      {...attributes}
+      {...listeners}
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 -left-2.5 flex -translate-y-1/2 items-center text-muted-foreground/65 opacity-0 transition-opacity duration-150 group-hover/drag:opacity-100"
+      >
+        <GripVerticalIcon className="size-3" />
+      </span>
+      <KapaBlockRenderer
+        block={block}
+        projectId={handlers.projectId}
+        projectCreatedAt={handlers.projectCreatedAt}
+        projectUpdatedAt={handlers.projectUpdatedAt}
+        unseenTaskKeys={handlers.unseenTaskKeys}
+        onToggleTask={handlers.onToggleTask}
+        onHoverTask={handlers.onHoverTask}
+        onDoubleClickLine={handlers.onDoubleClickLine}
+      />
+    </div>
+  );
+}
+
+function DroppableHeadingRow({
+  heading,
+  collapsed,
+  parentCollapsed,
+  isAnyDragging,
+  isOverDropTarget,
+  onToggle,
+}: {
+  readonly heading: Extract<KapaMarkdownBlock, { readonly type: "heading" }>;
+  readonly collapsed: boolean;
+  readonly parentCollapsed: boolean;
+  readonly isAnyDragging: boolean;
+  readonly isOverDropTarget: boolean;
+  readonly onToggle: () => void;
+}) {
+  const id = headingSortableId(heading.line);
+  const { setNodeRef, transform, transition } = useSortable({
+    id,
+    disabled: parentCollapsed ? true : { draggable: true, droppable: false },
+    transition: SORTABLE_TRANSITION,
+  });
+
+  const style = {
+    transform: CSS.Translate.toString(transform),
+    transition,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="relative">
+      <button
+        type="button"
+        data-kapa-section-heading={heading.level}
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+        onDoubleClick={(event) => {
+          // Never enter edit mode when double-clicking a collapsible heading.
+          event.stopPropagation();
+        }}
+        className={cn(
+          "group/heading flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-left transition-colors select-none hover:bg-accent/50",
+          headingSpacingForLevel(heading.level),
+          isAnyDragging && isOverDropTarget && "bg-primary/10 ring-1 ring-primary/35",
+        )}
+      >
+        <ChevronDownIcon
+          className={cn(
+            "shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            headingChevronClassForLevel(heading.level),
+            collapsed && "-rotate-90",
+          )}
+        />
+        <span className={cn("min-w-0 flex-1 truncate", headingClassForLevel(heading.level))}>
+          {renderInlineTokens(heading.text)}
+        </span>
+      </button>
+      {isAnyDragging && isOverDropTarget ? (
+        <div aria-hidden="true" className="pointer-events-none mx-2 mt-0.5 flex items-center gap-1">
+          <span className="size-1.5 rounded-full bg-primary" />
+          <span className="h-0.5 flex-1 rounded-full bg-primary/80" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function KapaSectionTreeNode({
+  node,
+  collapsedSections,
+  parentCollapsed,
+  isAnyDragging,
+  overDragId,
+  onToggleSection,
+  handlers,
+}: {
+  readonly node: KapaMarkdownSectionNode;
+  readonly collapsedSections: Readonly<Record<string, boolean>>;
+  readonly parentCollapsed: boolean;
+  readonly isAnyDragging: boolean;
+  readonly overDragId: string | null;
+  readonly onToggleSection: (sectionId: string) => void;
+  readonly handlers: KapaViewerHandlers;
+}) {
+  const heading = node.heading;
+  const collapsed = heading ? Boolean(collapsedSections[node.id]) : false;
+  const childrenHidden = parentCollapsed || collapsed;
+  const headingId = heading ? headingSortableId(heading.line) : null;
+  const isOverHeading = !parentCollapsed && headingId !== null && overDragId === headingId;
+
+  const renderBlock = (block: KapaMarkdownBlock) => {
+    if (isDraggableBlock(block)) {
+      return (
+        <SortableBlockItem
+          key={`${block.type}-${block.line}`}
+          block={block}
+          disabled={childrenHidden}
+          handlers={handlers}
+        />
+      );
+    }
+    return (
+      <KapaBlockRenderer
+        key={`${block.type}-${block.line}`}
+        block={block}
+        projectId={handlers.projectId}
+        projectCreatedAt={handlers.projectCreatedAt}
+        projectUpdatedAt={handlers.projectUpdatedAt}
+        unseenTaskKeys={handlers.unseenTaskKeys}
+        onToggleTask={handlers.onToggleTask}
+        onHoverTask={handlers.onHoverTask}
+        onDoubleClickLine={handlers.onDoubleClickLine}
+      />
+    );
+  };
+
+  if (!heading) {
+    return <div className="flex flex-col">{node.items.map(renderBlock)}</div>;
+  }
+
+  return (
+    <div data-kapa-section-node={node.id} className="group/section flex flex-col">
+      <DroppableHeadingRow
+        heading={heading}
+        collapsed={collapsed}
+        parentCollapsed={parentCollapsed}
+        isAnyDragging={isAnyDragging}
+        isOverDropTarget={isOverHeading}
+        onToggle={() => onToggleSection(node.id)}
+      />
+
+      <div
+        aria-hidden={collapsed}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div
+            data-kapa-section-children={heading.level}
+            className="ml-[9px] flex flex-col border-l border-border/60 pl-3 transition-colors group-hover/section:border-border/90"
+          >
+            {node.items.map(renderBlock)}
+            {node.children.map((child) => (
+              <KapaSectionTreeNode
+                key={child.id}
+                node={child}
+                collapsedSections={collapsedSections}
+                parentCollapsed={childrenHidden}
+                isAnyDragging={isAnyDragging}
+                overDragId={overDragId}
+                onToggleSection={onToggleSection}
+                handlers={handlers}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function KapaProjectViewer() {
@@ -527,9 +968,17 @@ export function KapaProjectViewer() {
   const [deleteTarget, setDeleteTarget] = useState<KapaProjectRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [liveDragHeight, setLiveDragHeight] = useState<number | null>(null);
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [overDragId, setOverDragId] = useState<string | null>(null);
   const overlayRef = useRef<HTMLElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
+
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+  );
 
   const activeProjectId = activeProject?.id ?? null;
 
@@ -575,12 +1024,13 @@ export function KapaProjectViewer() {
   };
 
   const commitEdit = async (nextContent?: string) => {
-    const contentToSave = nextContent ?? draft;
+    const rawContent = nextContent ?? draft;
     if (!activeProject) {
       setEditing(false);
       return;
     }
     setEditing(false);
+    const contentToSave = normalizeTaskBrackets(rawContent);
     if (contentToSave === activeProject.content) {
       return;
     }
@@ -713,9 +1163,80 @@ export function KapaProjectViewer() {
   };
 
   const blocks = activeProject ? parseProjectMarkdown(activeProject.content) : [];
-  const sections = buildMarkdownSections(blocks);
+  const sectionTree = buildMarkdownSectionTree(blocks);
+  const sortables = collectVisibleSortables(sectionTree, collapsedSections);
   const taskBlocks = blocks.filter((block) => block.type === "task");
   const completedCount = taskBlocks.filter((block) => block.status === "completed").length;
+
+  const activeDragEntry = activeDragId ? sortables.entries.get(activeDragId) : undefined;
+  const activeDragBlock = activeDragEntry?.kind === "block" ? activeDragEntry.block : null;
+
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveDragId(String(event.active.id));
+    setOverDragId(event.over ? String(event.over.id) : null);
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
+    setOverDragId(event.over ? String(event.over.id) : null);
+  };
+
+  const handleDragCancel = () => {
+    setActiveDragId(null);
+    setOverDragId(null);
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const activeId = String(event.active.id);
+    const overId = event.over ? String(event.over.id) : null;
+    setActiveDragId(null);
+    setOverDragId(null);
+
+    if (!activeProject || !overId || activeId === overId) return;
+    const activeItem = sortables.entries.get(activeId);
+    const overItem = sortables.entries.get(overId);
+    if (!activeItem || activeItem.kind !== "block" || !overItem) return;
+
+    let target: { readonly line: number; readonly position: "before" | "after" };
+    if (overItem.kind === "heading") {
+      target = { line: overItem.line, position: "after" };
+      if (collapsedSections[overItem.sectionId]) {
+        setCollapsedSections((current) => ({
+          ...current,
+          [overItem.sectionId]: false,
+        }));
+      }
+    } else {
+      const activeIndex = sortables.ids.indexOf(activeId);
+      const overIndex = sortables.ids.indexOf(overId);
+      if (activeIndex < 0 || overIndex < 0) return;
+      target =
+        activeIndex < overIndex
+          ? { line: overItem.block.endLine, position: "after" }
+          : { line: overItem.block.line, position: "before" };
+    }
+
+    const nextContent = moveMarkdownBlock(
+      activeProject.content,
+      { startLine: activeItem.block.line, endLine: activeItem.block.endLine },
+      target,
+    );
+    if (nextContent !== activeProject.content) {
+      void saveProjectContent(activeProject.id, nextContent);
+    }
+  };
+
+  const viewerHandlers: KapaViewerHandlers = {
+    projectId: activeProject?.id ?? "",
+    projectCreatedAt: activeProject?.created_at ?? "",
+    projectUpdatedAt: activeProject?.updated_at ?? "",
+    unseenTaskKeys,
+    onToggleTask: (lineIndex) => {
+      if (!activeProject) return;
+      void toggleTaskStatus(activeProject.id, lineIndex);
+    },
+    onHoverTask: markTaskSeen,
+    onDoubleClickLine: (lineNum) => enterEditMode(lineNum),
+  };
 
   const effectiveBodyHeight =
     liveDragHeight !== null ? liveDragHeight : tasksOverlayOpen ? tasksOverlayHeight : 0;
@@ -925,80 +1446,62 @@ export function KapaProjectViewer() {
                 <div
                   data-kapa-markdown-viewer="true"
                   onDoubleClick={() => enterEditMode(null)}
-                  className="flex min-h-full flex-col gap-0.5 px-2.5 py-2 select-text"
+                  className={cn(
+                    "flex min-h-full flex-col gap-0.5 py-2 pr-2.5 pl-4",
+                    activeDragId ? "select-none" : "select-text",
+                  )}
                 >
-                  {sections.length === 0 ? (
+                  {sectionTree.length === 0 ? (
                     <div className="py-6 text-center text-xs text-muted-foreground">
                       Double-click to write markdown…
                     </div>
                   ) : (
-                    sections.map((section, sectionIndex) => {
-                      const heading = section.heading;
-                      const sectionKey = heading ? heading.key : `intro-${sectionIndex}`;
-                      const collapsed = heading ? Boolean(collapsedSections[sectionKey]) : false;
-
-                      return (
-                        <div key={sectionKey} className="flex flex-col">
-                          {heading ? (
-                            <button
-                              type="button"
-                              data-kapa-section-heading={heading.level}
-                              aria-expanded={!collapsed}
-                              onClick={() => toggleSection(sectionKey)}
-                              onDoubleClick={(event) => {
-                                // Never enter edit mode when double-clicking a collapsible heading.
-                                event.stopPropagation();
-                              }}
-                              className="group/heading mt-1.5 mb-0.5 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-left transition-colors select-none first:mt-0 hover:bg-accent/50"
-                            >
-                              <ChevronDownIcon
-                                className={cn(
-                                  "size-3 shrink-0 text-muted-foreground transition-transform duration-150",
-                                  collapsed && "-rotate-90",
-                                )}
-                              />
-                              <span
-                                className={cn(
-                                  "min-w-0 flex-1 truncate",
-                                  headingClassForLevel(heading.level),
-                                )}
-                              >
-                                {renderInlineTokens(heading.text)}
-                              </span>
-                            </button>
-                          ) : null}
-
-                          <div
-                            className={cn(
-                              "grid transition-[grid-template-rows,opacity] duration-150 ease-out",
-                              collapsed
-                                ? "grid-rows-[0fr] opacity-0"
-                                : "grid-rows-[1fr] opacity-100",
-                            )}
-                          >
-                            <div className="min-h-0 overflow-hidden">
-                              <div className="flex flex-col">
-                                {section.items.map((block) => (
+                    <DndContext
+                      sensors={dndSensors}
+                      collisionDetection={closestCenter}
+                      modifiers={DND_MODIFIERS}
+                      measuring={DND_MEASURING_CONFIG}
+                      onDragStart={handleDragStart}
+                      onDragOver={handleDragOver}
+                      onDragEnd={handleDragEnd}
+                      onDragCancel={handleDragCancel}
+                    >
+                      <SortableContext items={sortables.ids} strategy={verticalListSortingStrategy}>
+                        {sectionTree.map((node) => (
+                          <KapaSectionTreeNode
+                            key={node.id}
+                            node={node}
+                            collapsedSections={collapsedSections}
+                            parentCollapsed={false}
+                            isAnyDragging={activeDragId !== null}
+                            overDragId={overDragId}
+                            onToggleSection={toggleSection}
+                            handlers={viewerHandlers}
+                          />
+                        ))}
+                      </SortableContext>
+                      {typeof document !== "undefined"
+                        ? createPortal(
+                            <DragOverlay dropAnimation={DROP_ANIMATION} zIndex={60}>
+                              {activeDragBlock ? (
+                                <div className="scale-[1.015] cursor-grabbing rounded-lg border border-primary/35 bg-card/95 px-1.5 py-0.5 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.3)] backdrop-blur-md">
                                   <KapaBlockRenderer
-                                    key={`${block.type}-${block.line}`}
-                                    block={block}
-                                    projectId={activeProject.id}
-                                    projectCreatedAt={activeProject.created_at}
-                                    projectUpdatedAt={activeProject.updated_at}
-                                    unseenTaskKeys={unseenTaskKeys}
-                                    onToggleTask={(lineIndex) => {
-                                      void toggleTaskStatus(activeProject.id, lineIndex);
-                                    }}
-                                    onHoverTask={markTaskSeen}
-                                    onDoubleClickLine={(lineNum) => enterEditMode(lineNum)}
+                                    block={activeDragBlock}
+                                    projectId={viewerHandlers.projectId}
+                                    projectCreatedAt={viewerHandlers.projectCreatedAt}
+                                    projectUpdatedAt={viewerHandlers.projectUpdatedAt}
+                                    unseenTaskKeys={viewerHandlers.unseenTaskKeys}
+                                    onToggleTask={() => {}}
+                                    onHoverTask={() => {}}
+                                    onDoubleClickLine={() => {}}
                                   />
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
+                                </div>
+                              ) : null}
+                            </DragOverlay>,
+                            document.body,
+                          )
+                        : null}
+                    </DndContext>
                   )}
                 </div>
               </ScrollArea>

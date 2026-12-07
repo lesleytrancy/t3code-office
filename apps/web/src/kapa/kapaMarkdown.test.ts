@@ -2,7 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildMarkdownSections,
+  buildMarkdownSectionTree,
   formatConciseTaskDate,
+  moveMarkdownBlock,
+  normalizeTaskBrackets,
   parseInlineMarkdown,
   parseProjectMarkdown,
   setLineTaskStatus,
@@ -131,6 +134,139 @@ describe("kapaMarkdown", () => {
 
     expect(formatConciseTaskDate("2026-12-06", new Date(2026, 11, 6))).toBe("Dec 6");
     expect(formatConciseTaskDate("2025-12-06", new Date(2026, 11, 6))).toBe("Dec 6, 25");
+  });
+
+  it("parses priority tasks (1-5 followed by space), auto-adds [] on edit exit, and preserves priority when cycling", () => {
+    const md = [
+      "# Roadmap",
+      "1 Critical launch blocker",
+      "2 [] High priority",
+      "3 [/] Medium work",
+      "5 [x] Low priority done",
+      "6 Not a task",
+      "1. Numbered list item",
+      "```",
+      "1 Code line stays untouched",
+      "```",
+    ].join("\n");
+
+    const blocks = parseProjectMarkdown(md);
+    expect(blocks.map((block) => block.type)).toEqual([
+      "heading",
+      "task",
+      "task",
+      "task",
+      "task",
+      "text",
+      "numbered",
+      "code",
+    ]);
+
+    const tasks = blocks.filter((block) => block.type === "task");
+    expect(tasks.map((task) => task.priority)).toEqual([1, 2, 3, 5]);
+    expect(tasks.map((task) => task.hasBrackets)).toEqual([false, true, true, true]);
+    expect(tasks.map((task) => task.status)).toEqual(["new", "new", "working_on", "completed"]);
+
+    const normalized = normalizeTaskBrackets(md);
+    expect(normalized).toContain("1 [] Critical launch blocker");
+    expect(normalized).toContain("2 [] High priority");
+    expect(normalized).toContain("1 Code line stays untouched");
+
+    const cycled1 = setLineTaskStatus("1 Critical launch blocker", 0);
+    expect(cycled1).toBe("1 [/] Critical launch blocker");
+    const cycled2 = setLineTaskStatus(cycled1, 0);
+    expect(cycled2).toBe("1 [x] Critical launch blocker");
+    const cycled3 = setLineTaskStatus(cycled2, 0);
+    expect(cycled3).toBe("1 [ ] Critical launch blocker");
+  });
+
+  it("nests sub-headers under parent headers in buildMarkdownSectionTree", () => {
+    const md = [
+      "Intro note",
+      "# Parent",
+      "1 [] Parent task",
+      "## Child A",
+      "2 [] Child A task",
+      "### Grandchild",
+      "3 [] Grandchild task",
+      "## Child B",
+      "4 [] Child B task",
+      "# Sibling",
+      "5 [] Sibling task",
+    ].join("\n");
+
+    const tree = buildMarkdownSectionTree(parseProjectMarkdown(md));
+    expect(tree).toHaveLength(3);
+    expect(tree[0]?.heading).toBeNull();
+    expect(tree[0]?.items).toHaveLength(1);
+
+    const parent = tree[1];
+    expect(parent?.heading?.text).toBe("Parent");
+    expect(parent?.depth).toBe(0);
+    expect(parent?.items).toHaveLength(1);
+    expect(parent?.children).toHaveLength(2);
+    expect(parent?.children[0]?.heading?.text).toBe("Child A");
+    expect(parent?.children[0]?.depth).toBe(1);
+    expect(parent?.children[0]?.children).toHaveLength(1);
+    expect(parent?.children[0]?.children[0]?.heading?.text).toBe("Grandchild");
+    expect(parent?.children[0]?.children[0]?.depth).toBe(2);
+    expect(parent?.children[1]?.heading?.text).toBe("Child B");
+    expect(parent?.children[1]?.depth).toBe(1);
+
+    const sibling = tree[2];
+    expect(sibling?.heading?.text).toBe("Sibling");
+    expect(sibling?.depth).toBe(0);
+    expect(sibling?.children).toHaveLength(0);
+  });
+
+  it("reorders single-line and multi-line markdown blocks across sections losslessly", () => {
+    const md = ["# First", "1 [] Alpha", "2 [] Beta", "# Second", "Plain note", "# Empty"].join(
+      "\n",
+    );
+
+    const movedDown = moveMarkdownBlock(
+      md,
+      { startLine: 1, endLine: 1 },
+      { line: 2, position: "after" },
+    );
+    expect(movedDown).toBe(
+      ["# First", "2 [] Beta", "1 [] Alpha", "# Second", "Plain note", "# Empty"].join("\n"),
+    );
+
+    const movedUnderEmptyHeader = moveMarkdownBlock(
+      md,
+      { startLine: 1, endLine: 1 },
+      { line: 5, position: "after" },
+    );
+    expect(movedUnderEmptyHeader).toBe(
+      ["# First", "2 [] Beta", "# Second", "Plain note", "# Empty", "1 [] Alpha"].join("\n"),
+    );
+
+    const movedUpAcrossSections = moveMarkdownBlock(
+      md,
+      { startLine: 4, endLine: 4 },
+      { line: 1, position: "before" },
+    );
+    expect(movedUpAcrossSections).toBe(
+      ["# First", "Plain note", "1 [] Alpha", "2 [] Beta", "# Second", "# Empty"].join("\n"),
+    );
+
+    const multiLineMd = ["# Code", "```ts", "const x = 1;", "```", "# Target", "1 [] After"].join(
+      "\n",
+    );
+    const blocks = parseProjectMarkdown(multiLineMd);
+    const codeBlock = blocks.find((b) => b.type === "code");
+    expect(codeBlock?.line).toBe(1);
+    expect(codeBlock?.endLine).toBe(3);
+
+    const movedCode = moveMarkdownBlock(
+      multiLineMd,
+      { startLine: 1, endLine: 3 },
+      { line: 5, position: "after" },
+    );
+    expect(movedCode).toBe(
+      ["# Code", "# Target", "1 [] After", "```ts", "const x = 1;", "```"].join("\n"),
+    );
   });
 });
 
