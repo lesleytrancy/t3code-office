@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildMarkdownSections,
   formatConciseTaskDate,
+  groupTaskItems,
   parseInlineMarkdown,
   parseProjectMarkdown,
   setLineTaskStatus,
@@ -131,6 +132,42 @@ describe("kapaMarkdown", () => {
 
     expect(formatConciseTaskDate("2026-12-06", new Date(2026, 11, 6))).toBe("Dec 6");
     expect(formatConciseTaskDate("2025-12-06", new Date(2026, 11, 6))).toBe("Dec 6, 25");
+  });
+
+  it("nests Level 2 sections under Level 1 epics and groups descriptions with their parent tasks", () => {
+    const md = [
+      "# Epic Alpha",
+      "## Task Group 1",
+      "### Subtask Section",
+      "[] Level 3 task",
+      "  Description line 1",
+      "  Description line 2",
+      "## Task Group 2",
+      "[] Another task",
+      "# Epic Beta",
+      "[] Beta task",
+    ].join("\n");
+
+    const blocks = parseProjectMarkdown(md);
+    const sections = buildMarkdownSections(blocks);
+    expect(sections).toHaveLength(2);
+    expect(sections[0]?.heading?.text).toBe("Epic Alpha");
+    expect(sections[0]?.children).toHaveLength(2);
+    expect(sections[0]?.children[0]?.heading?.text).toBe("Task Group 1");
+    expect(sections[0]?.children[0]?.children).toHaveLength(1);
+    expect(sections[0]?.children[0]?.children[0]?.heading?.text).toBe("Subtask Section");
+
+    const leafItems = sections[0]?.children[0]?.children[0]?.items ?? [];
+    const grouped = groupTaskItems(leafItems);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]?.kind).toBe("task-group");
+    if (grouped[0]?.kind === "task-group") {
+      expect(grouped[0].task.text).toBe("Level 3 task");
+      expect(grouped[0].details.map((d) => d.text)).toEqual([
+        "Description line 1",
+        "Description line 2",
+      ]);
+    }
   });
 });
 

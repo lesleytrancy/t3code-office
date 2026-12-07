@@ -3,11 +3,18 @@ import { T, useGT } from "gt-react";
 import { XIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
-import type { LayoutRect } from "../../workspacePanelLayout";
+import {
+  isTopLeftPanelRect,
+  isTopRightPanelRect,
+  type LayoutRect,
+} from "../../workspacePanelLayout";
 import { layoutRectToStyle, useWorkspacePanelLayoutStore } from "../../workspacePanelLayoutStore";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { WorkspacePanelDragHandle } from "../WorkspacePanelChrome";
+import {
+  useWorkspaceTopbarRightInsetClass,
+  WorkspacePanelDragHandle,
+} from "../WorkspacePanelChrome";
 import FileBrowserPanel from "./FileBrowserPanel";
 
 export function WorkspaceExplorerPanel({
@@ -30,6 +37,7 @@ export function WorkspaceExplorerPanel({
   readonly rect: LayoutRect | undefined;
 }) {
   const gt = useGT();
+  const topRightInsetClass = useWorkspaceTopbarRightInsetClass(isTopRightPanelRect(rect));
   if (!rect) return null;
 
   return (
@@ -42,7 +50,8 @@ export function WorkspaceExplorerPanel({
       <div
         className={cn(
           "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between gap-2 border-b border-border/60 px-2",
-          rect.left < 1 && rect.top < 1 && "pl-(--workspace-titlebar-content-left)",
+          isTopLeftPanelRect(rect) && "pl-(--workspace-titlebar-content-left)",
+          topRightInsetClass,
         )}
       >
         <div className="flex min-w-0 items-center gap-1.5">

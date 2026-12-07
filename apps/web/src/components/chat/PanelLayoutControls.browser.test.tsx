@@ -62,11 +62,17 @@ describe("PanelLayoutControls", () => {
 
     const controls = document.querySelector("[data-panel-layout-controls]")!;
     expect(controls.querySelectorAll("button").length).toBe(1);
+    expect(document.querySelector("[data-kapa-panel-toggle]")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Panels" }));
-    await expect.element(screen.getByRole("button", { name: "Right panel" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Chat to AI" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Messages" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Editor" })).toBeVisible();
 
-    await userEvent.click(screen.getByRole("button", { name: "Right panel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Chat to AI" }));
+    await expect.poll(() => useWorkspacePanelLayoutStore.getState().chatOpen).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Editor" }));
     await expect.element(screen.getByText("Right Panel Content")).not.toBeInTheDocument();
   });
 

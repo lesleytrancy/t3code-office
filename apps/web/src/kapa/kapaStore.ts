@@ -1,4 +1,7 @@
+import { msg } from "gt-react";
 import { create } from "zustand";
+
+import { m } from "~/i18n/messages";
 
 import {
   createKapaClient,
@@ -26,7 +29,7 @@ import {
 const SELECTED_PROJECT_STORAGE_KEY = "t3code:kapa:selected-project-id:v1";
 const TASKS_OVERLAY_OPEN_STORAGE_KEY = "t3code:kapa:tasks-overlay-open:v1";
 const TASKS_OVERLAY_HEIGHT_STORAGE_KEY = "t3code:kapa:tasks-overlay-height:v1";
-export const DEFAULT_TASKS_OVERLAY_HEIGHT = 240;
+const DEFAULT_TASKS_OVERLAY_HEIGHT = 240;
 export const MIN_TASKS_OVERLAY_HEIGHT = 110;
 
 function readSelectedProjectId(): string | null {
@@ -114,6 +117,7 @@ interface KapaStoreState {
   realtimeStatus: string | null;
   error: string | null;
   projects: readonly KapaProjectRow[];
+  archivedProjects: readonly KapaProjectRow[];
   selectedProjectId: string | null;
   messages: readonly KapaMessageRow[];
   presence: readonly KapaPresenceEntry[];
@@ -140,6 +144,9 @@ interface KapaStoreState {
   markMessagesSeen: () => void;
 
   createProject: (name: string) => Promise<KapaProjectRow | null>;
+  renameProject: (id: string, name: string) => Promise<boolean>;
+  archiveProject: (id: string) => Promise<boolean>;
+  unarchiveProject: (id: string) => Promise<boolean>;
   deleteProject: (id: string) => Promise<boolean>;
   toggleTaskStatus: (projectId: string, lineIndex: number) => Promise<void>;
   saveProjectContent: (
@@ -184,6 +191,7 @@ export const useKapaStore = create<KapaStoreState>((set, get) => ({
   realtimeStatus: null,
   error: null,
   projects: [],
+  archivedProjects: [],
   selectedProjectId: readSelectedProjectId(),
   messages: [],
   presence: [],
@@ -227,18 +235,21 @@ export const useKapaStore = create<KapaStoreState>((set, get) => ({
         if (attempt !== connectAttemptId) return;
         activeClient = client;
 
-        const [projects, messages] = await Promise.all([
+        const [allProjects, messages] = await Promise.all([
           client.listProjects(),
           client.listMessages(120),
         ]);
         if (attempt !== connectAttemptId) return;
+
+        const activeProjects = sortProjects(allProjects.filter((item) => !item.archived));
+        const archivedProjects = sortProjects(allProjects.filter((item) => item.archived));
 
         // Seed seen snapshots for first-ever visit so pre-existing content doesn't flash all-unseen.
         const existingSnapshots = get().seenSnapshots;
         const nextSnapshots: KapaSeenProjectSnapshots = { ...existingSnapshots };
         let snapshotsChanged = false;
         if (Object.keys(existingSnapshots).length === 0) {
-          for (const project of projects) {
+          for (const project of activeProjects) {
             nextSnapshots[project.id] = project.content;
             snapshotsChanged = true;
           }
@@ -252,11 +263,15 @@ export const useKapaStore = create<KapaStoreState>((set, get) => ({
           if (nextMessagesLastSeenAt) writeMessagesLastSeenAt(nextMessagesLastSeenAt);
         }
 
-        const selectedProjectId = reconcileSelectedProjectId(projects, get().selectedProjectId);
+        const selectedProjectId = reconcileSelectedProjectId(
+          activeProjects,
+          get().selectedProjectId,
+        );
         set({
           status: "connected",
           error: null,
-          projects: sortProjects(projects),
+          projects: activeProjects,
+          archivedProjects,
           selectedProjectId,
           messages: sortMessages(messages),
           seenSnapshots: nextSnapshots,
@@ -276,6 +291,7 @@ export const useKapaStore = create<KapaStoreState>((set, get) => ({
             if (attempt !== connectAttemptId) return;
             set((state) => {
               let nextProjects = [...state.projects];
+              let nextArchived = [...state.archivedProjects];
               const nextSnapshots = { ...state.seenSnapshots };
               let snapshotsUpdated = false;
 
@@ -283,6 +299,7 @@ export const useKapaStore = create<KapaStoreState>((set, get) => ({
                 const deletedId = (payload.old as Partial<KapaProjectRow>)?.id;
                 if (deletedId) {
                   nextProjects = nextProjects.filter((item) => item.id !== deletedId);
+                  nextArchived = nextArchived.filter((item) => item.id !== deletedId);
                   if (deletedId in nextSnapshots) {
                     delete nextSnapshots[deletedId];
                     snapshotsUpdated = true;
@@ -293,10 +310,14 @@ export const useKapaStore = create<KapaStoreState>((set, get) => ({
                 if (row) {
                   if (row.archived) {
                     nextProjects = nextProjects.filter((item) => item.id !== row.id);
+                    const archivedIdx = nextArchived.findIndex((item) => item.id === row.id);
+                    if (archivedIdx >= 0) nextArchived[archivedIdx] = row;
+                    else nextArchived.push(row);
                   } else if (inFlightSaves.has(row.id) || queuedSaves.has(row.id)) {
                     // Preserve optimistic local content while our own queued writes flush.
                     return state;
                   } else {
+                    nextArchived = nextArchived.filter((item) => item.id !== row.id);
                     const idx = nextProjects.findIndex((item) => item.id === row.id);
                     if (idx >= 0) nextProjects[idx] = row;
                     else nextProjects.push(row);
@@ -313,6 +334,7 @@ export const useKapaStore = create<KapaStoreState>((set, get) => ({
               const sorted = sortProjects(nextProjects);
               return {
                 projects: sorted,
+                archivedProjects: sortProjects(nextArchived),
                 selectedProjectId: reconcileSelectedProjectId(sorted, state.selectedProjectId),
                 seenSnapshots: nextSnapshots,
               };
@@ -463,17 +485,88 @@ export const useKapaStore = create<KapaStoreState>((set, get) => ({
     }
   },
 
+  renameProject: async (id, name) => {
+    const trimmed = name.trim();
+    if (!trimmed || !activeClient) return false;
+    try {
+      const updated = await activeClient.renameProject(id, trimmed);
+      set((state) => ({
+        projects: state.projects.map((item) => (item.id === updated.id ? updated : item)),
+        archivedProjects: state.archivedProjects.map((item) =>
+          item.id === updated.id ? updated : item,
+        ),
+        error: null,
+      }));
+      return true;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return false;
+    }
+  },
+
+  archiveProject: async (id) => {
+    if (!activeClient) return false;
+    try {
+      const updated = await activeClient.setProjectArchived(id, true);
+      set((state) => {
+        const nextProjects = state.projects.filter((item) => item.id !== id);
+        const nextArchived = sortProjects([
+          ...state.archivedProjects.filter((item) => item.id !== id),
+          updated,
+        ]);
+        return {
+          projects: nextProjects,
+          archivedProjects: nextArchived,
+          selectedProjectId: reconcileSelectedProjectId(nextProjects, state.selectedProjectId),
+          conflict: state.conflict?.projectId === id ? null : state.conflict,
+          error: null,
+        };
+      });
+      return true;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return false;
+    }
+  },
+
+  unarchiveProject: async (id) => {
+    if (!activeClient) return false;
+    try {
+      const updated = await activeClient.setProjectArchived(id, false);
+      set((state) => {
+        const nextArchived = state.archivedProjects.filter((item) => item.id !== id);
+        const nextProjects = sortProjects([
+          ...state.projects.filter((item) => item.id !== id),
+          updated,
+        ]);
+        writeSelectedProjectId(updated.id);
+        return {
+          projects: nextProjects,
+          archivedProjects: nextArchived,
+          selectedProjectId: updated.id,
+          error: null,
+        };
+      });
+      return true;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return false;
+    }
+  },
+
   deleteProject: async (id) => {
     if (!activeClient) return false;
     try {
       await activeClient.deleteProject(id);
       set((state) => {
         const nextProjects = state.projects.filter((item) => item.id !== id);
+        const nextArchived = state.archivedProjects.filter((item) => item.id !== id);
         const nextSnapshots = { ...state.seenSnapshots };
         delete nextSnapshots[id];
         writeSeenProjectSnapshots(nextSnapshots);
         return {
           projects: nextProjects,
+          archivedProjects: nextArchived,
           selectedProjectId: reconcileSelectedProjectId(nextProjects, state.selectedProjectId),
           seenSnapshots: nextSnapshots,
           conflict: state.conflict?.projectId === id ? null : state.conflict,
@@ -559,7 +652,7 @@ export const useKapaStore = create<KapaStoreState>((set, get) => ({
               },
             });
           } else {
-            set({ savingProjectId: null, error: "Project was removed remotely." });
+            set({ savingProjectId: null, error: m(msg`Project was removed remotely.`) });
           }
           lastSuccess = false;
           break;

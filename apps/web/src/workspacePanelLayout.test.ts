@@ -196,4 +196,45 @@ describe("workspacePanelLayout", () => {
     store.resetLayout();
     expect(useWorkspacePanelLayoutStore.getState().kapaOpen).toBe(false);
   });
+
+  it("closes and reopens chat and saves, applies, resets, and deletes named layouts", () => {
+    const store = useWorkspacePanelLayoutStore.getState();
+    store.resetLayout();
+    expect(useWorkspacePanelLayoutStore.getState().chatOpen).toBe(true);
+
+    // Close Chat to AI panel.
+    store.setChatOpen(false);
+    expect(useWorkspacePanelLayoutStore.getState().chatOpen).toBe(false);
+    expect(useWorkspacePanelLayoutStore.getState().isCustomLayout).toBe(true);
+
+    // Open Messages and save layout with a name.
+    store.setKapaOpen(true);
+    const saved = store.saveCurrentLayout("Team Focus", {
+      sidebarOpen: false,
+      rightPanelOpen: true,
+      terminalOpen: false,
+    });
+    expect(saved).not.toBeNull();
+    expect(saved?.name).toBe("Team Focus");
+    expect(saved?.chatOpen).toBe(false);
+    expect(saved?.kapaOpen).toBe(true);
+    expect(useWorkspacePanelLayoutStore.getState().activeSavedLayoutId).toBe(saved?.id);
+
+    // Change layout, then reset back to the saved layout.
+    store.setChatOpen(true);
+    store.setKapaOpen(false);
+    const restored = store.resetToSavedLayout();
+    expect(restored?.id).toBe(saved?.id);
+    expect(useWorkspacePanelLayoutStore.getState().chatOpen).toBe(false);
+    expect(useWorkspacePanelLayoutStore.getState().kapaOpen).toBe(true);
+
+    // Delete saved layout and reset to default.
+    store.deleteSavedLayout(saved!.id);
+    expect(useWorkspacePanelLayoutStore.getState().savedLayouts).toEqual([]);
+    expect(useWorkspacePanelLayoutStore.getState().activeSavedLayoutId).toBeNull();
+
+    store.resetLayout();
+    expect(useWorkspacePanelLayoutStore.getState().chatOpen).toBe(true);
+    expect(useWorkspacePanelLayoutStore.getState().isCustomLayout).toBe(false);
+  });
 });

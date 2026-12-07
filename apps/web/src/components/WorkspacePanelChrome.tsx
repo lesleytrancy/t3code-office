@@ -222,6 +222,12 @@ export function startWorkspacePanelPointerDrag(options: {
   return cleanup;
 }
 
+export function useWorkspaceTopbarRightInsetClass(isTopRight: boolean): string {
+  const isLayoutEditing = useWorkspacePanelLayoutStore((state) => state.isLayoutEditing);
+  if (!isTopRight) return "";
+  return isLayoutEditing ? "pr-44" : "pr-24";
+}
+
 export function WorkspacePanelDragHandle({
   panelId,
   label,
@@ -290,9 +296,9 @@ export function WorkspacePanelDragOverlay() {
       case "sidebar":
         return gt`Threads`;
       case "chat":
-        return gt`Chat`;
+        return gt`Chat to AI`;
       case "right-panel":
-        return gt`Right panel`;
+        return gt`Editor`;
       case "explorer":
         return gt`Explorer`;
       case "terminal":

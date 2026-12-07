@@ -42,7 +42,13 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { WorkspacePanelDragHandle } from "../WorkspacePanelChrome";
+import { useSidebar } from "../ui/sidebar";
+import { isTopRightPanelRect } from "../../workspacePanelLayout";
+import { useComputedWorkspaceLayout } from "../../workspacePanelLayoutStore";
+import {
+  useWorkspaceTopbarRightInsetClass,
+  WorkspacePanelDragHandle,
+} from "../WorkspacePanelChrome";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -52,6 +58,11 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   const stageLabel = useEnvironmentStageLabel();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
+  const { open: sidebarOpen, isMobile } = useSidebar();
+  const workspaceLayout = useComputedWorkspaceLayout(sidebarOpen, isMobile);
+  const topRightInsetClass = useWorkspaceTopbarRightInsetClass(
+    !isMobile && workspaceLayout.active && isTopRightPanelRect(workspaceLayout.panels.sidebar),
+  );
   const pillLabel =
     environmentIdentificationMode === "pill"
       ? resolveEnvironmentIdentificationPillLabel(stageLabel)
@@ -61,6 +72,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
     <div
       className={cn(
         "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3",
+        topRightInsetClass,
         isElectron && "drag-region",
       )}
     >
