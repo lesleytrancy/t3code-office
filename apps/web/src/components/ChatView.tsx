@@ -431,8 +431,12 @@ import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import { WorkspaceExplorerPanel } from "./files/WorkspaceExplorerPanel";
 import { WorkspaceTerminalPanel } from "./terminal/WorkspaceTerminalPanel";
-import { WorkspacePanelDragHandle } from "./WorkspacePanelChrome";
+import {
+  useWorkspaceTopbarRightInsetClass,
+  WorkspacePanelDragHandle,
+} from "./WorkspacePanelChrome";
 import { useOptionalSidebarState } from "./ui/sidebar";
+import { isTopLeftPanelRect, isTopRightPanelRect } from "../workspacePanelLayout";
 import {
   layoutRectToStyle,
   useComputedWorkspaceLayout,
@@ -1269,7 +1273,13 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelState = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
-  const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
+  const sidebarState = useOptionalSidebarState();
+  const isCustomWorkspaceLayout = useWorkspacePanelLayoutStore((state) => state.isCustomLayout);
+  const chatOpen = useWorkspacePanelLayoutStore((state) => state.chatOpen);
+  const shouldUsePlanSidebarSheet =
+    prefersPlanSidebarSheet &&
+    rightPanelState.maximized !== true &&
+    !(isCustomWorkspaceLayout && !sidebarState.isMobile);
   const activeRightPanelSurface = useRightPanelStore((state) =>
     selectActiveRightPanelSurface(state.byThreadKey, activeThreadRef),
   );
@@ -3674,7 +3684,6 @@ export default function ChatView(props: ChatViewProps) {
     openToolDiff: onOpenToolDiffStable,
     runShellCommand: runSideChatShellCommandStable,
   };
-  const sidebarState = useOptionalSidebarState();
   const workspaceLayout = useComputedWorkspaceLayout(sidebarState.open, sidebarState.isMobile);
   const explorerDock = useWorkspacePanelLayoutStore((state) => state.explorerDock);
   const explorerWorkspaceOpen = useWorkspacePanelLayoutStore(
@@ -3683,6 +3692,16 @@ export default function ChatView(props: ChatViewProps) {
   const terminalDock = useWorkspacePanelLayoutStore((state) => state.terminalDock);
   const useCustomWorkspaceLayout =
     !embedded && !shouldUsePlanSidebarSheet && workspaceLayout.active;
+  const chatPanelHidden = !embedded && (!chatOpen || rightPanelMaximized);
+  const allPanelsClosed =
+    useCustomWorkspaceLayout && Object.keys(workspaceLayout.panels).length === 0;
+  const chatIsTopRight =
+    !embedded &&
+    !rightPanelControlsInPanel &&
+    (useCustomWorkspaceLayout
+      ? isTopRightPanelRect(workspaceLayout.panels.chat)
+      : !inlineRightPanelOwnsTitleBar);
+  const chatTopRightInsetClass = useWorkspaceTopbarRightInsetClass(chatIsTopRight);
   const terminalDetached = useCustomWorkspaceLayout && terminalDock === "workspace";
   const inlineRightPanelVisible =
     activeThread !== null && rightPanelPresent && rightPanelOpen && !shouldUsePlanSidebarSheet;
@@ -3843,16 +3862,31 @@ export default function ChatView(props: ChatViewProps) {
           state={deviceState}
         />
       )}
-      {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
+      {!embedded && !rightPanelControlsInPanel ? panelLayoutControls : null}
+      {allPanelsClosed ? (
+        <div
+          className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
+          data-workspace-all-panels-closed
+        >
+          <p className="text-sm text-muted-foreground">{gt`All panels are closed.`}</p>
+          <button
+            type="button"
+            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+            onClick={() => useWorkspacePanelLayoutStore.getState().setChatOpen(true)}
+          >
+            {gt`Open Chat to AI`}
+          </button>
+        </div>
+      ) : null}
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background",
           useCustomWorkspaceLayout
-            ? rightPanelMaximized
+            ? chatPanelHidden
               ? "hidden"
               : "absolute z-10 overflow-hidden"
-            : rightPanelMaximized
-              ? "w-0 flex-none"
+            : chatPanelHidden
+              ? "w-0 flex-none overflow-hidden"
               : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
@@ -3861,12 +3895,12 @@ export default function ChatView(props: ChatViewProps) {
         style={
           {
             "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
-            ...(useCustomWorkspaceLayout && !rightPanelMaximized
+            ...(useCustomWorkspaceLayout && !chatPanelHidden
               ? layoutRectToStyle(workspaceLayout.panels.chat)
               : undefined),
           } as CSSProperties
         }
-        inert={rightPanelMaximized}
+        inert={chatPanelHidden}
         onMouseUp={preventMiddleClickPasteOutsideEditable}
       >
         {embedded ? null : (
@@ -3885,10 +3919,9 @@ export default function ChatView(props: ChatViewProps) {
                 : "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)",
               COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
               useCustomWorkspaceLayout &&
-                workspaceLayout.panels.chat &&
-                workspaceLayout.panels.chat.left < 1 &&
-                workspaceLayout.panels.chat.top < 1 &&
+                isTopLeftPanelRect(workspaceLayout.panels.chat) &&
                 "pl-(--workspace-titlebar-content-left)",
+              chatTopRightInsetClass,
             )}
           >
             {isElectron && rightPanelControlsAtRoot ? (
@@ -3897,11 +3930,10 @@ export default function ChatView(props: ChatViewProps) {
                 className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
               />
             ) : null}
-            {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <WorkspacePanelDragHandle
               panelId="chat"
-              label={gt`Drag Chat panel`}
+              label={gt`Drag Chat to AI panel`}
               className="mr-1 hidden md:flex"
             />
             <ChatHeader

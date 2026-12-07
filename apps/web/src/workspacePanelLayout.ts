@@ -29,6 +29,14 @@ export interface LayoutRect {
   readonly height: number;
 }
 
+export function isTopLeftPanelRect(rect: LayoutRect | undefined): boolean {
+  return Boolean(rect && rect.top < 1 && rect.left < 1);
+}
+
+export function isTopRightPanelRect(rect: LayoutRect | undefined): boolean {
+  return Boolean(rect && rect.top < 1 && rect.left + rect.width > 99);
+}
+
 export interface LayoutDivider {
   readonly id: string;
   readonly direction: SplitDirection;

@@ -1,4 +1,5 @@
 import {
+  BookmarkIcon,
   CheckIcon,
   Columns2Icon,
   FolderTreeIcon,
@@ -11,8 +12,10 @@ import {
   Minimize2Icon,
   MoveIcon,
   RotateCcwIcon,
+  SaveIcon,
   SquareMenuIcon,
   TerminalSquareIcon,
+  Trash2Icon,
 } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { memo, type ReactNode, useRef, useState } from "react";
@@ -20,11 +23,15 @@ import { memo, type ReactNode, useRef, useState } from "react";
 import { cn } from "~/lib/utils";
 import { selectHasAnyUnseenUpdates, useKapaStore } from "~/kapa/kapaStore";
 import type { WorkspacePanelId } from "~/workspacePanelLayout";
-import { useWorkspacePanelLayoutStore } from "~/workspacePanelLayoutStore";
+import {
+  type SavedWorkspaceLayout,
+  useWorkspacePanelLayoutStore,
+} from "~/workspacePanelLayoutStore";
 import { KapaUnseenDot } from "../kapa/KapaUnseenDot";
 
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useMobileSidebarSheetMounted, useOptionalSidebarState } from "../ui/sidebar";
 import { Toggle } from "../ui/toggle";
@@ -81,20 +88,57 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
 }: PanelLayoutControlsProps) {
   const gt = useGT();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [layoutNameDraft, setLayoutNameDraft] = useState("");
   const suppressNextClickRef = useRef(false);
   const sidebar = useOptionalSidebarState();
   const isLayoutEditing = useWorkspacePanelLayoutStore((state) => state.isLayoutEditing);
   const isCustomLayout = useWorkspacePanelLayoutStore((state) => state.isCustomLayout);
+  const chatOpen = useWorkspacePanelLayoutStore((state) => state.chatOpen);
   const explorerDock = useWorkspacePanelLayoutStore((state) => state.explorerDock);
   const explorerWorkspaceOpen = useWorkspacePanelLayoutStore(
     (state) => state.explorerWorkspaceOpen,
   );
   const kapaOpen = useWorkspacePanelLayoutStore((state) => state.kapaOpen);
+  const savedLayouts = useWorkspacePanelLayoutStore((state) => state.savedLayouts);
+  const activeSavedLayoutId = useWorkspacePanelLayoutStore((state) => state.activeSavedLayoutId);
   const hasKapaUnseen = useKapaStore(selectHasAnyUnseenUpdates);
   const availability = useWorkspacePanelLayoutStore((state) => state.availability);
 
   const explorerActive = explorerDock === "workspace" && explorerWorkspaceOpen;
   const showClosedKapaDot = !kapaOpen && hasKapaUnseen;
+  const activeSavedLayout = savedLayouts.find((item) => item.id === activeSavedLayoutId) ?? null;
+
+  const syncVisibilityFromSavedLayout = (saved: SavedWorkspaceLayout) => {
+    if (sidebar.available && sidebar.open !== saved.sidebarOpen) {
+      sidebar.setOpen(saved.sidebarOpen);
+    }
+    if (showRightPanelControl && rightPanelAvailable && rightPanelOpen !== saved.rightPanelOpen) {
+      onToggleRightPanel();
+    }
+    if (showTerminalControl && terminalAvailable && terminalOpen !== saved.terminalOpen) {
+      onToggleTerminal();
+    }
+  };
+
+  const handleSaveCurrentLayout = () => {
+    const trimmed = layoutNameDraft.trim();
+    if (!trimmed) return;
+    const saved = useWorkspacePanelLayoutStore.getState().saveCurrentLayout(trimmed, {
+      sidebarOpen: sidebar.available ? sidebar.open : true,
+      rightPanelOpen,
+      terminalOpen,
+    });
+    if (saved) {
+      setLayoutNameDraft("");
+    }
+  };
+
+  const handleApplySavedLayout = (id: string) => {
+    const applied = useWorkspacePanelLayoutStore.getState().applySavedLayout(id);
+    if (!applied) return;
+    syncVisibilityFromSavedLayout(applied);
+    setMenuOpen(false);
+  };
 
   const threadPanelToggle = (
     <Toggle
@@ -148,19 +192,40 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           {
             id: "chat",
             panelId: "chat" as const,
-            label: gt`Chat`,
+            label: gt`Chat to AI`,
             icon: <MessageSquareIcon className="size-3.5 shrink-0" />,
-            active: true,
+            active: chatOpen,
             available: true,
+            onClick: () => useWorkspacePanelLayoutStore.getState().toggleChatOpen(),
+            onDropEnsureOpen: () => {
+              if (!useWorkspacePanelLayoutStore.getState().chatOpen) {
+                useWorkspacePanelLayoutStore.getState().setChatOpen(true);
+              }
+            },
           },
         ]
       : []),
+    {
+      id: "kapa",
+      panelId: "kapa" as const,
+      label: gt`Messages`,
+      icon: <MessagesSquareIcon className="size-3.5 shrink-0" />,
+      active: kapaOpen,
+      available: true,
+      unseen: showClosedKapaDot,
+      onClick: () => useWorkspacePanelLayoutStore.getState().toggleKapaOpen(),
+      onDropEnsureOpen: () => {
+        if (!useWorkspacePanelLayoutStore.getState().kapaOpen) {
+          useWorkspacePanelLayoutStore.getState().setKapaOpen(true);
+        }
+      },
+    },
     ...(showRightPanelControl
       ? [
           {
             id: "right-panel",
             panelId: "right-panel" as const,
-            label: gt`Right panel`,
+            label: gt`Editor`,
             icon: <Columns2Icon className="size-3.5 shrink-0" />,
             active: rightPanelOpen,
             available: rightPanelAvailable,
@@ -207,24 +272,9 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           },
         ]
       : []),
-    {
-      id: "kapa",
-      panelId: "kapa" as const,
-      label: gt`Messages`,
-      icon: <MessagesSquareIcon className="size-3.5 shrink-0" />,
-      active: kapaOpen,
-      available: true,
-      unseen: showClosedKapaDot,
-      onClick: () => useWorkspacePanelLayoutStore.getState().toggleKapaOpen(),
-      onDropEnsureOpen: () => {
-        if (!useWorkspacePanelLayoutStore.getState().kapaOpen) {
-          useWorkspacePanelLayoutStore.getState().setKapaOpen(true);
-        }
-      },
-    },
   ];
 
-  const canResetLayout = isCustomLayout || explorerDock !== "right";
+  const canResetLayout = isCustomLayout || explorerDock !== "right" || !chatOpen;
 
   return (
     <div
@@ -238,6 +288,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           variant="default"
           data-confirm-panel-layout
           className="[-webkit-app-region:no-drag]"
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={() => useWorkspacePanelLayoutStore.getState().confirmLayoutEditing()}
         >
           <CheckIcon className="size-3.5" />
@@ -245,33 +296,6 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
         </Button>
       ) : null}
       {showThreadPanelControl ? threadPanelControl : null}
-      <SharedTooltipTrigger
-        render={
-          <span className="relative flex shrink-0" data-kapa-panel-toggle>
-            <Toggle
-              className="relative shrink-0 [-webkit-app-region:no-drag]"
-              pressed={kapaOpen}
-              onPressedChange={(pressed) =>
-                useWorkspacePanelLayoutStore.getState().setKapaOpen(pressed)
-              }
-              aria-label={gt`Toggle messages panel`}
-              variant="ghost"
-              size="sm"
-            >
-              <MessagesSquareIcon className="size-4" />
-            </Toggle>
-            {showClosedKapaDot ? (
-              <KapaUnseenDot
-                size="xs"
-                className="pointer-events-none absolute top-1 right-1"
-                title={gt`Unseen updates`}
-              />
-            ) : null}
-          </span>
-        }
-        label={showClosedKapaDot ? gt`Messages (unseen updates)` : gt`Toggle messages panel`}
-        side="bottom"
-      />
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <SharedTooltipTrigger
           render={
@@ -283,14 +307,21 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
                   size="icon-sm"
                   aria-label={gt`Panels`}
                   data-panel-add-trigger
-                  className="shrink-0 [-webkit-app-region:no-drag]"
+                  className="relative shrink-0 [-webkit-app-region:no-drag]"
                 />
               }
             >
               <LayoutPanelLeftIcon className="size-4" />
+              {showClosedKapaDot ? (
+                <KapaUnseenDot
+                  size="xs"
+                  className="pointer-events-none absolute top-1 right-1"
+                  title={gt`Unseen updates`}
+                />
+              ) : null}
             </PopoverTrigger>
           }
-          label={gt`Panels`}
+          label={showClosedKapaDot ? gt`Panels (unseen updates)` : gt`Panels`}
           side="bottom"
         />
         <PopoverPopup
@@ -298,7 +329,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           side="bottom"
           sideOffset={6}
           padding="compact"
-          className="w-60"
+          className="w-64"
           data-panel-add-popover
         >
           <div className="px-2 pb-1.5">
@@ -365,7 +396,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
                   )}
                   <span className="text-muted-foreground">{item.icon}</span>
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  {item.unseen ? <KapaUnseenDot size="xs" title="Unseen updates" /> : null}
+                  {item.unseen ? <KapaUnseenDot size="xs" title={gt`Unseen updates`} /> : null}
                   {item.active ? (
                     <CheckIcon className="size-3.5 shrink-0 text-primary" aria-hidden />
                   ) : null}
@@ -387,6 +418,91 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
                 <MoveIcon className="size-3.5 shrink-0" />
                 <span>
                   <T>Arrange panels</T>
+                </span>
+              </button>
+            ) : null}
+            <div className="mt-1 flex items-center gap-1 px-1" data-save-layout-row>
+              <Input
+                size="sm"
+                placeholder={gt`Save layout as…`}
+                aria-label={gt`Layout name`}
+                value={layoutNameDraft}
+                onChange={(event) => setLayoutNameDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    handleSaveCurrentLayout();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={gt`Save layout`}
+                data-save-panel-layout
+                disabled={!layoutNameDraft.trim()}
+                onClick={handleSaveCurrentLayout}
+              >
+                <SaveIcon className="size-3.5" />
+              </Button>
+            </div>
+            {savedLayouts.length > 0 ? (
+              <div
+                className="mt-1 flex max-h-36 flex-col gap-0.5 overflow-y-auto"
+                data-saved-layouts-list
+              >
+                {savedLayouts.map((saved) => {
+                  const isActive = saved.id === activeSavedLayoutId;
+                  return (
+                    <div
+                      key={saved.id}
+                      className={cn(
+                        "group/layout flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs transition-colors",
+                        isActive
+                          ? "bg-accent/70 font-medium text-foreground"
+                          : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        data-saved-layout-item={saved.id}
+                        onClick={() => handleApplySavedLayout(saved.id)}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                      >
+                        <BookmarkIcon className="size-3 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{saved.name}</span>
+                        {isActive ? (
+                          <CheckIcon className="size-3 shrink-0 text-primary" aria-hidden />
+                        ) : null}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={gt`Delete layout ${{ name: saved.name }}`}
+                        data-delete-saved-layout={saved.id}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          useWorkspacePanelLayoutStore.getState().deleteSavedLayout(saved.id);
+                        }}
+                        className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/layout:opacity-100 hover:text-destructive"
+                      >
+                        <Trash2Icon className="size-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+            {activeSavedLayout ? (
+              <button
+                type="button"
+                data-reset-to-saved-layout
+                onClick={() => handleApplySavedLayout(activeSavedLayout.id)}
+                className="flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <RotateCcwIcon className="size-3.5 shrink-0" />
+                <span className="min-w-0 truncate">
+                  {gt`Reset to ${{ name: activeSavedLayout.name }}`}
                 </span>
               </button>
             ) : null}

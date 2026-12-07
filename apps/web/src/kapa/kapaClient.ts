@@ -5,7 +5,7 @@ import {
 } from "@supabase/supabase-js";
 import { randomUUID } from "~/lib/utils";
 
-export const KAPA_ATTACHMENTS_BUCKET = "chat-attachments";
+const KAPA_ATTACHMENTS_BUCKET = "chat-attachments";
 const SIGNED_URL_TTL_SECONDS = 3600;
 const SIGNED_URL_CACHE_MS = 50 * 60 * 1000;
 
@@ -85,6 +85,8 @@ export interface KapaClient {
   readonly clientId: string;
   readonly listProjects: () => Promise<KapaProjectRow[]>;
   readonly createProject: (name: string, content?: string) => Promise<KapaProjectRow>;
+  readonly renameProject: (id: string, name: string) => Promise<KapaProjectRow>;
+  readonly setProjectArchived: (id: string, archived: boolean) => Promise<KapaProjectRow>;
   readonly updateProjectContent: (
     id: string,
     content: string,
@@ -111,7 +113,7 @@ export interface KapaClient {
   }) => KapaRealtimeHandle;
 }
 
-export function slugifyProject(name: string): string {
+function slugifyProject(name: string): string {
   const base = String(name ?? "")
     .trim()
     .toLowerCase()
@@ -120,7 +122,7 @@ export function slugifyProject(name: string): string {
   return base || `project-${Date.now().toString(36)}`;
 }
 
-export function sanitizeFilename(name: string): string {
+function sanitizeFilename(name: string): string {
   const cleaned = String(name ?? "file")
     .trim()
     .replace(/[^a-zA-Z0-9._-]+/g, "_")
@@ -128,7 +130,7 @@ export function sanitizeFilename(name: string): string {
   return cleaned.slice(0, 120) || "file";
 }
 
-export const DEFAULT_KAPA_SENDER = "lesley";
+const DEFAULT_KAPA_SENDER = "lesley";
 
 export function loadKapaConfig(): KapaConfig {
   const env = import.meta.env;
@@ -212,7 +214,6 @@ export async function createKapaClient(config: KapaConfig): Promise<KapaClient> 
       const { data, error } = await supabase
         .from("projects")
         .select("*")
-        .eq("archived", false)
         .order("position", { ascending: true })
         .order("created_at", { ascending: true });
       if (error) throw error;
@@ -232,6 +233,30 @@ export async function createKapaClient(config: KapaConfig): Promise<KapaClient> 
           updated_by: sender,
           position: Date.now(),
         })
+        .select("*")
+        .single();
+      if (error) throw error;
+      return data as KapaProjectRow;
+    },
+
+    async renameProject(id, name) {
+      const trimmed = String(name ?? "").trim();
+      if (!trimmed) throw new Error("Project name is required.");
+      const { data, error } = await supabase
+        .from("projects")
+        .update({ name: trimmed, updated_by: sender })
+        .eq("id", id)
+        .select("*")
+        .single();
+      if (error) throw error;
+      return data as KapaProjectRow;
+    },
+
+    async setProjectArchived(id, archived) {
+      const { data, error } = await supabase
+        .from("projects")
+        .update({ archived, updated_by: sender })
+        .eq("id", id)
         .select("*")
         .single();
       if (error) throw error;

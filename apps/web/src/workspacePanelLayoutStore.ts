@@ -59,14 +59,38 @@ const VALID_EXPLORER_DOCKS: ReadonlySet<string> = new Set<ExplorerDock>([
 
 const VALID_TERMINAL_DOCKS: ReadonlySet<string> = new Set<TerminalDock>(["drawer", "workspace"]);
 
+export interface SavedWorkspaceLayout {
+  readonly id: string;
+  readonly name: string;
+  readonly tree: WorkspaceLayoutNode;
+  readonly chatOpen: boolean;
+  readonly sidebarOpen: boolean;
+  readonly rightPanelOpen: boolean;
+  readonly explorerDock: ExplorerDock;
+  readonly explorerWorkspaceOpen: boolean;
+  readonly terminalDock: TerminalDock;
+  readonly terminalOpen: boolean;
+  readonly kapaOpen: boolean;
+  readonly updatedAt: number;
+}
+
+export interface SaveLayoutVisibilitySnapshot {
+  readonly sidebarOpen?: boolean;
+  readonly rightPanelOpen?: boolean;
+  readonly terminalOpen?: boolean;
+}
+
 interface WorkspacePanelLayoutState {
   tree: WorkspaceLayoutNode;
   isCustomLayout: boolean;
   isLayoutEditing: boolean;
+  chatOpen: boolean;
   explorerDock: ExplorerDock;
   explorerWorkspaceOpen: boolean;
   terminalDock: TerminalDock;
   kapaOpen: boolean;
+  savedLayouts: readonly SavedWorkspaceLayout[];
+  activeSavedLayoutId: string | null;
   dragging: WorkspacePanelDragState | null;
   availability: WorkspacePanelAvailability;
   setLayoutEditing: (editing: boolean) => void;
@@ -88,31 +112,89 @@ interface WorkspacePanelLayoutState {
   ) => void;
   setSplitRatio: (splitId: string, ratio: number) => void;
   resetSplitRatio: (splitId: string) => void;
+  setChatOpen: (open: boolean) => void;
+  toggleChatOpen: () => void;
   setExplorerDock: (dock: ExplorerDock) => void;
   setExplorerWorkspaceOpen: (open: boolean) => void;
   toggleExplorerWorkspaceOpen: () => void;
   setTerminalDock: (dock: TerminalDock) => void;
   setKapaOpen: (open: boolean) => void;
   toggleKapaOpen: () => void;
+  saveCurrentLayout: (
+    name: string,
+    snapshot?: SaveLayoutVisibilitySnapshot,
+  ) => SavedWorkspaceLayout | null;
+  applySavedLayout: (id: string) => SavedWorkspaceLayout | null;
+  resetToSavedLayout: (id?: string) => SavedWorkspaceLayout | null;
+  deleteSavedLayout: (id: string) => void;
   setAvailability: (patch: Partial<WorkspacePanelAvailability>) => void;
   resetLayout: () => void;
+}
+
+function decodeSavedWorkspaceLayout(raw: unknown): SavedWorkspaceLayout | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.id !== "string" || record.id.trim().length === 0) return null;
+  if (typeof record.name !== "string" || record.name.trim().length === 0) return null;
+  const decodedTree = decodeWorkspaceLayoutNode(record.tree);
+  if (
+    !decodedTree ||
+    !hasPanelInTree(decodedTree, "sidebar") ||
+    !hasPanelInTree(decodedTree, "chat") ||
+    !hasPanelInTree(decodedTree, "right-panel")
+  ) {
+    return null;
+  }
+  const explorerDock =
+    typeof record.explorerDock === "string" && VALID_EXPLORER_DOCKS.has(record.explorerDock)
+      ? (record.explorerDock as ExplorerDock)
+      : "right";
+  const terminalDock =
+    typeof record.terminalDock === "string" && VALID_TERMINAL_DOCKS.has(record.terminalDock)
+      ? (record.terminalDock as TerminalDock)
+      : hasPanelInTree(decodedTree, "terminal")
+        ? "workspace"
+        : "drawer";
+  return {
+    id: record.id,
+    name: record.name.trim(),
+    tree: decodedTree,
+    chatOpen: record.chatOpen !== false,
+    sidebarOpen: record.sidebarOpen !== false,
+    rightPanelOpen: record.rightPanelOpen === true,
+    explorerDock,
+    explorerWorkspaceOpen: explorerDock === "workspace" && record.explorerWorkspaceOpen === true,
+    terminalDock,
+    terminalOpen: record.terminalOpen === true,
+    kapaOpen: record.kapaOpen === true,
+    updatedAt:
+      typeof record.updatedAt === "number" && Number.isFinite(record.updatedAt)
+        ? record.updatedAt
+        : 0,
+  };
 }
 
 function decodePersistedState(persisted: unknown): {
   tree: WorkspaceLayoutNode;
   isCustomLayout: boolean;
+  chatOpen: boolean;
   explorerDock: ExplorerDock;
   explorerWorkspaceOpen: boolean;
   terminalDock: TerminalDock;
   kapaOpen: boolean;
+  savedLayouts: readonly SavedWorkspaceLayout[];
+  activeSavedLayoutId: string | null;
 } {
   const fallback = {
     tree: createDefaultLayoutTree(),
     isCustomLayout: false,
+    chatOpen: true,
     explorerDock: "right" as ExplorerDock,
     explorerWorkspaceOpen: false,
     terminalDock: "drawer" as TerminalDock,
     kapaOpen: false,
+    savedLayouts: [] as readonly SavedWorkspaceLayout[],
+    activeSavedLayoutId: null as string | null,
   };
   if (!persisted || typeof persisted !== "object") return fallback;
   const record = persisted as Record<string, unknown>;
@@ -124,6 +206,7 @@ function decodePersistedState(persisted: unknown): {
     hasPanelInTree(decodedTree, "right-panel")
       ? decodedTree
       : createDefaultLayoutTree();
+  const chatOpen = record.chatOpen !== false;
   const explorerDock =
     typeof record.explorerDock === "string" && VALID_EXPLORER_DOCKS.has(record.explorerDock)
       ? (record.explorerDock as ExplorerDock)
@@ -137,8 +220,19 @@ function decodePersistedState(persisted: unknown): {
         ? "workspace"
         : "drawer";
   const kapaOpen = record.kapaOpen === true;
+  const savedLayouts = Array.isArray(record.savedLayouts)
+    ? record.savedLayouts
+        .map(decodeSavedWorkspaceLayout)
+        .filter((item): item is SavedWorkspaceLayout => item !== null)
+    : [];
+  const activeSavedLayoutId =
+    typeof record.activeSavedLayoutId === "string" &&
+    savedLayouts.some((item) => item.id === record.activeSavedLayoutId)
+      ? record.activeSavedLayoutId
+      : null;
   const isCustomLayout =
     record.isCustomLayout === true ||
+    !chatOpen ||
     explorerDock === "workspace" ||
     terminalDock === "workspace" ||
     kapaOpen ||
@@ -148,10 +242,13 @@ function decodePersistedState(persisted: unknown): {
   return {
     tree,
     isCustomLayout,
+    chatOpen,
     explorerDock,
     explorerWorkspaceOpen,
     terminalDock,
     kapaOpen,
+    savedLayouts,
+    activeSavedLayoutId,
   };
 }
 
@@ -161,10 +258,13 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
       tree: createDefaultLayoutTree(),
       isCustomLayout: false,
       isLayoutEditing: false,
+      chatOpen: true,
       explorerDock: "right",
       explorerWorkspaceOpen: false,
       terminalDock: "drawer",
       kapaOpen: false,
+      savedLayouts: [],
+      activeSavedLayoutId: null,
       dragging: null,
       availability: DEFAULT_AVAILABILITY,
 
@@ -252,6 +352,7 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
           return {
             tree: nextTree,
             isCustomLayout: true,
+            ...(sourcePanelId === "chat" ? { chatOpen: true } : {}),
             ...(sourcePanelId === "explorer"
               ? { explorerDock: "workspace" as const, explorerWorkspaceOpen: true }
               : {}),
@@ -273,6 +374,18 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
           const nextTree = updateSplitRatio(state.tree, splitId, 0.5);
           return nextTree === state.tree ? state : { tree: nextTree };
         }),
+
+      setChatOpen: (open) =>
+        set((state) => ({
+          chatOpen: open,
+          ...(open ? {} : { isCustomLayout: true }),
+          ...(state.chatOpen === open ? {} : {}),
+        })),
+
+      toggleChatOpen: () => {
+        const current = get().chatOpen;
+        get().setChatOpen(!current);
+      },
 
       setExplorerDock: (dock) =>
         set((state) => {
@@ -348,6 +461,72 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
         get().setKapaOpen(!current);
       },
 
+      saveCurrentLayout: (name, snapshot) => {
+        const trimmed = name.trim();
+        if (!trimmed) return null;
+        const state = get();
+        const existing = state.savedLayouts.find(
+          (item) => item.name.toLowerCase() === trimmed.toLowerCase(),
+        );
+        const saved: SavedWorkspaceLayout = {
+          id:
+            existing?.id ??
+            `layout-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          name: trimmed,
+          tree: state.tree,
+          chatOpen: state.chatOpen,
+          sidebarOpen: snapshot?.sidebarOpen ?? true,
+          rightPanelOpen: snapshot?.rightPanelOpen ?? state.availability.rightPanelVisible,
+          explorerDock: state.explorerDock,
+          explorerWorkspaceOpen: state.explorerWorkspaceOpen,
+          terminalDock: state.terminalDock,
+          terminalOpen: snapshot?.terminalOpen ?? state.availability.terminalOpen,
+          kapaOpen: state.kapaOpen,
+          updatedAt: Date.now(),
+        };
+        const nextSavedLayouts = existing
+          ? state.savedLayouts.map((item) => (item.id === existing.id ? saved : item))
+          : [...state.savedLayouts, saved];
+        set({
+          savedLayouts: nextSavedLayouts,
+          activeSavedLayoutId: saved.id,
+          isLayoutEditing: false,
+          dragging: null,
+        });
+        return saved;
+      },
+
+      applySavedLayout: (id) => {
+        const state = get();
+        const saved = state.savedLayouts.find((item) => item.id === id);
+        if (!saved) return null;
+        set({
+          tree: saved.tree,
+          chatOpen: saved.chatOpen,
+          explorerDock: saved.explorerDock,
+          explorerWorkspaceOpen: saved.explorerWorkspaceOpen,
+          terminalDock: saved.terminalDock,
+          kapaOpen: saved.kapaOpen,
+          isCustomLayout: true,
+          isLayoutEditing: false,
+          dragging: null,
+          activeSavedLayoutId: saved.id,
+        });
+        return saved;
+      },
+
+      resetToSavedLayout: (id) => {
+        const targetId = id ?? get().activeSavedLayoutId;
+        if (!targetId) return null;
+        return get().applySavedLayout(targetId);
+      },
+
+      deleteSavedLayout: (id) =>
+        set((state) => ({
+          savedLayouts: state.savedLayouts.filter((item) => item.id !== id),
+          activeSavedLayoutId: state.activeSavedLayoutId === id ? null : state.activeSavedLayoutId,
+        })),
+
       setAvailability: (patch) =>
         set((state) => {
           const next = { ...state.availability, ...patch };
@@ -368,10 +547,12 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
           tree: createDefaultLayoutTree(),
           isCustomLayout: false,
           isLayoutEditing: false,
+          chatOpen: true,
           explorerDock: "right",
           explorerWorkspaceOpen: false,
           terminalDock: "drawer",
           kapaOpen: false,
+          activeSavedLayoutId: null,
           dragging: null,
         }),
     }),
@@ -384,10 +565,13 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
       partialize: (state) => ({
         tree: state.tree,
         isCustomLayout: state.isCustomLayout,
+        chatOpen: state.chatOpen,
         explorerDock: state.explorerDock,
         explorerWorkspaceOpen: state.explorerWorkspaceOpen,
         terminalDock: state.terminalDock,
         kapaOpen: state.kapaOpen,
+        savedLayouts: state.savedLayouts,
+        activeSavedLayoutId: state.activeSavedLayoutId,
       }),
       migrate: (persistedState) => decodePersistedState(persistedState),
     },
@@ -396,6 +580,7 @@ export const useWorkspacePanelLayoutStore = create<WorkspacePanelLayoutState>()(
 
 function resolveVisibleWorkspacePanels(input: {
   readonly sidebarOpen: boolean;
+  readonly chatOpen: boolean;
   readonly availability: WorkspacePanelAvailability;
   readonly explorerDock: ExplorerDock;
   readonly explorerWorkspaceOpen: boolean;
@@ -404,7 +589,10 @@ function resolveVisibleWorkspacePanels(input: {
 }): Set<WorkspacePanelId> {
   const visible = new Set<WorkspacePanelId>();
   if (input.sidebarOpen) visible.add("sidebar");
-  if (!input.availability.isChatRoute || !input.availability.rightPanelMaximized) {
+  if (
+    input.chatOpen &&
+    (!input.availability.isChatRoute || !input.availability.rightPanelMaximized)
+  ) {
     visible.add("chat");
   }
   if (input.availability.isChatRoute && input.availability.rightPanelVisible) {
@@ -439,6 +627,7 @@ export function useComputedWorkspaceLayout(
 ): ComputedWorkspaceLayout & { readonly active: boolean; readonly isChatRoute: boolean } {
   const tree = useWorkspacePanelLayoutStore((state) => state.tree);
   const isCustomLayout = useWorkspacePanelLayoutStore((state) => state.isCustomLayout);
+  const chatOpen = useWorkspacePanelLayoutStore((state) => state.chatOpen);
   const explorerDock = useWorkspacePanelLayoutStore((state) => state.explorerDock);
   const explorerWorkspaceOpen = useWorkspacePanelLayoutStore(
     (state) => state.explorerWorkspaceOpen,
@@ -458,6 +647,7 @@ export function useComputedWorkspaceLayout(
   }
   const visiblePanels = resolveVisibleWorkspacePanels({
     sidebarOpen,
+    chatOpen,
     availability,
     explorerDock,
     explorerWorkspaceOpen,

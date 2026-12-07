@@ -1,7 +1,12 @@
+import { msg } from "gt-react";
+
+import { m } from "~/i18n/messages";
+
 /**
  * kapaMarkdown.ts — Priority-based & explicit-bracket task markdown parser,
- * 3-state task mutator, nested collapsible section tree, block reorder helper,
- * and rich block parser (headings, tables, images, code blocks, Mermaid diagrams).
+ * 3-state task mutator (`[ ]`, `[/]`, `[x]`), nested collapsible section tree,
+ * task-detail grouping, block reorder helper, and rich block parser (headings,
+ * tables, images, code blocks, Mermaid diagrams).
  *
  * Task syntax:
  *   - Priority task: starts with 1-5 followed by a space (1 = highest/red, 5 = lowest/purple).
@@ -99,6 +104,7 @@ export type KapaMarkdownBlock =
 export interface KapaMarkdownSection {
   readonly heading: Extract<KapaMarkdownBlock, { readonly type: "heading" }> | null;
   readonly items: readonly KapaMarkdownBlock[];
+  readonly children: readonly KapaMarkdownSection[];
 }
 
 export interface KapaMarkdownSectionNode {
@@ -108,6 +114,17 @@ export interface KapaMarkdownSectionNode {
   readonly children: readonly KapaMarkdownSectionNode[];
   readonly depth: number;
 }
+
+export type KapaGroupedItem =
+  | {
+      readonly kind: "task-group";
+      readonly task: Extract<KapaMarkdownBlock, { readonly type: "task" }>;
+      readonly details: readonly Extract<KapaMarkdownBlock, { readonly type: "detail" }>[];
+    }
+  | {
+      readonly kind: "block";
+      readonly block: KapaMarkdownBlock;
+    };
 
 export type KapaInlineToken =
   | { readonly type: "text"; readonly value: string }
@@ -135,7 +152,7 @@ export interface KapaTaskDates {
   readonly completedAt: string | null;
 }
 
-export function toIsoDateString(value: Date | string | null | undefined): string | null {
+function toIsoDateString(value: Date | string | null | undefined): string | null {
   if (!value) return null;
   if (typeof value === "string") {
     const trimmed = value.trim();
@@ -206,28 +223,28 @@ function formatTaskMetaSuffix(dates: KapaTaskDates): string {
   return tokens.length > 0 ? ` <!-- ${tokens.join(" ")} -->` : "";
 }
 
-export function checkboxCharToStatus(ch: string): KapaTaskStatus {
+function checkboxCharToStatus(ch: string): KapaTaskStatus {
   if (ch === "x" || ch === "X") return "completed";
   if (ch === "/" || ch === "~") return "working_on";
   return "new";
 }
 
-export function statusToCheckboxChar(status: KapaTaskStatus): string {
+function statusToCheckboxChar(status: KapaTaskStatus): string {
   if (status === "completed") return "x";
   if (status === "working_on") return "/";
   return " ";
 }
 
-export function nextTaskStatus(status: KapaTaskStatus): KapaTaskStatus {
+function nextTaskStatus(status: KapaTaskStatus): KapaTaskStatus {
   if (status === "new") return "working_on";
   if (status === "working_on") return "completed";
   return "new";
 }
 
 export function statusLabel(status: KapaTaskStatus): string {
-  if (status === "working_on") return "Working on";
-  if (status === "completed") return "Completed";
-  return "New";
+  if (status === "working_on") return m(msg`Working on`);
+  if (status === "completed") return m(msg`Completed`);
+  return m(msg`New`);
 }
 
 function indentLevel(indent: string | undefined): number {
@@ -268,7 +285,7 @@ function isSafeMediaOrLinkUrl(url: string): boolean {
   return false;
 }
 
-export function normalizeTaskTextKey(text: string): string {
+function normalizeTaskTextKey(text: string): string {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
@@ -675,25 +692,85 @@ export function parseProjectMarkdown(markdown: string): KapaMarkdownBlock[] {
 }
 
 export function buildMarkdownSections(blocks: readonly KapaMarkdownBlock[]): KapaMarkdownSection[] {
-  const sections: KapaMarkdownSection[] = [];
-  let currentHeading: Extract<KapaMarkdownBlock, { readonly type: "heading" }> | null = null;
-  let currentItems: KapaMarkdownBlock[] = [];
+  interface MutableSection {
+    heading: Extract<KapaMarkdownBlock, { readonly type: "heading" }> | null;
+    items: KapaMarkdownBlock[];
+    children: MutableSection[];
+  }
+
+  const roots: MutableSection[] = [];
+  const stack: MutableSection[] = [];
+  let intro: MutableSection | null = null;
 
   for (const block of blocks) {
     if (block.type === "heading") {
-      if (currentHeading || currentItems.length > 0) {
-        sections.push({ heading: currentHeading, items: currentItems });
+      while (stack.length > 0) {
+        const top = stack[stack.length - 1];
+        if (top?.heading && top.heading.level >= block.level) {
+          stack.pop();
+        } else {
+          break;
+        }
       }
-      currentHeading = block;
-      currentItems = [];
+      const nextSection: MutableSection = {
+        heading: block,
+        items: [],
+        children: [],
+      };
+      const parent = stack[stack.length - 1];
+      if (parent) {
+        parent.children.push(nextSection);
+      } else {
+        roots.push(nextSection);
+      }
+      stack.push(nextSection);
     } else {
-      currentItems.push(block);
+      const current = stack[stack.length - 1];
+      if (current) {
+        current.items.push(block);
+      } else {
+        if (!intro) {
+          intro = { heading: null, items: [], children: [] };
+          roots.push(intro);
+        }
+        intro.items.push(block);
+      }
     }
   }
-  if (currentHeading || currentItems.length > 0) {
-    sections.push({ heading: currentHeading, items: currentItems });
+
+  return roots;
+}
+
+/**
+ * Groups each task block with its immediately following description (`detail`)
+ * lines so descriptions stay attached to and move along with their parent task.
+ */
+export function groupTaskItems(blocks: readonly KapaMarkdownBlock[]): KapaGroupedItem[] {
+  const result: KapaGroupedItem[] = [];
+  let i = 0;
+  while (i < blocks.length) {
+    const block = blocks[i];
+    if (!block) break;
+    if (block.type === "task") {
+      const details: Extract<KapaMarkdownBlock, { readonly type: "detail" }>[] = [];
+      let j = i + 1;
+      while (j < blocks.length) {
+        const candidate = blocks[j];
+        if (candidate?.type === "detail" && candidate.indent > block.indent) {
+          details.push(candidate);
+          j += 1;
+        } else {
+          break;
+        }
+      }
+      result.push({ kind: "task-group", task: block, details });
+      i = j;
+    } else {
+      result.push({ kind: "block", block });
+      i += 1;
+    }
   }
-  return sections;
+  return result;
 }
 
 interface MutableSectionNode {

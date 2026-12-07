@@ -1,87 +1,112 @@
 <p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
+  <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Office logo" />
 </p>
 
-<h1 align="center">T3 Code</h1>
+<h1 align="center">T3 Office</h1>
 
-<p align="center">The open-source control plane for coding agents.</p>
+<p align="center">An open-source collaborative workspace and control plane for coding agents — with flexible multi-pane layouts, a built-in Monaco editor, full file explorer, and live-synced team messaging &amp; project tasks.</p>
 
 <p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
+  <a href="#whats-new-in-t3-office"><strong>Features</strong></a> ·
+  <a href="#getting-started">Getting Started</a> ·
+  <a href="#live-sync-configuration">Live Sync Setup</a> ·
+  <a href="./docs/README.md">Docs</a>
 </p>
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+T3 Office builds on the open-source coding agent control plane to turn it into an all-in-one workspace for solo developers and teams. Run your coding agents locally, edit code directly in Monaco, arrange every pane to fit your workflow, and collaborate in real time with synced team messages and project task overlays.
 
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
+It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent.
 
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+## What's New in T3 Office
 
-## What you get
+### Flexible Multi-Pane Workspace Layout
 
-- **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
-- **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
-- **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
-- **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
-- **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+- **Drag-and-drop split panes.** Arrange **Sidebar**, **Chat**, **Right Panel**, **File Explorer**, **Terminal**, and **Messages** into arbitrary horizontal and vertical splits with resizable dividers.
+- **Flexible docking.** Dock the File Explorer (`left`, `right`, `top`, `bottom`, or standalone workspace pane) and switch the Terminal between a bottom drawer and a full workspace panel.
+- **Persistent layout controls.** Quickly toggle, rearrange, and reset panes from the workspace layout controls.
 
-## Install
+### Built-in Monaco Code Editor & Upgraded File Explorer
 
-### Desktop app
+- **Monaco Editor integration.** Edit project files directly inside T3 Office with language-aware syntax highlighting, light/dark themes, word wrap, jump-to-line highlights, and inline file review comments that attach straight to your agent prompt drafts.
+- **Full file management.** Create files and folders inline, rename or delete entries, and drag-and-drop files or directories straight into the explorer to import them into your workspace.
+- **Workspace content search.** Search across project files from the explorer and jump straight to matching lines in the editor.
+- **Workspace file system RPCs.** Server-backed file creation, renaming, deletion, and import operations with authorization checks.
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:
+### Live-Synced Messages & Project Tasks Overlay
 
-| Platform       | Command                                                              |
-| -------------- | -------------------------------------------------------------------- |
-| macOS          | `brew install --cask t3-code`                                        |
-| Windows        | `winget install T3Tools.T3Code` or `scoop install extras/t3code`     |
-| Arch Linux     | `yay -S t3code-bin`                                                  |
-| Nix            | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`         |
-| Debian, Ubuntu | `.deb` from [Releases](https://github.com/pingdotgg/t3code/releases) |
+- **Real-time team chat.** Built-in **Messages** pane powered by Supabase Realtime, complete with attachment uploads and background sync so unseen-update indicators stay live even when the pane is closed.
+- **Resizable Project Tasks & Docs overlay.** View and manage shared project tasks and structured Markdown docs right inside the Messages pane, with drag-to-resize and collapse gestures.
+- **Markdown editor & Mermaid diagrams.** Edit shared project Markdown directly in-app and render `mermaid` diagrams inline alongside task status indicators and unseen-update dots.
 
-### Command line
+## Core Capabilities
 
-This installs the `t3` command. Run `t3` to start the server and open the web app.
+- **Your subscriptions.** T3 Office does not resell tokens. It drives the coding agents you are already signed in to.
+- **Every agent in one place.** Switch models mid-thread or hand work between agents.
+- **Desktop, web, and mobile.** Run as an Electron desktop app or locally hosted web server, with remote access over LAN, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
+- **Git built in.** Work in isolated Git worktrees per thread, inspect diffs, and commit, push, or open pull requests.
+- **Fast & open.** MIT-licensed source code with a focus on low-latency UI and responsive rendering.
+
+## Getting Started
+
+### Prerequisites
+
+Install [Vite+](https://viteplus.dev/guide/) (`vp` provides the pinned Node version from `package.json`):
 
 ```bash
-curl -fsSL https://t3.codes/install.sh | sh
+curl -fsSL https://vite.plus | bash
 ```
 
-On Windows, in PowerShell:
+### Run from source
 
-```powershell
-irm https://t3.codes/install.ps1 | iex
+```bash
+vp i
 ```
 
-To try it once without an install, run `npx t3@latest`.
+- **Web + Server (dev):**
 
-### Phone
+  ```bash
+  vp run dev
+  ```
 
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
+  Open the pairing URL printed in the terminal to authenticate your browser.
+
+- **Electron Desktop App (dev):**
+
+  ```bash
+  vp run dev:desktop
+  ```
+
+- **Build local desktop installers:**
+
+  ```bash
+  vp run dist:desktop:dmg     # macOS
+  vp run dist:desktop:linux   # Linux AppImage
+  vp run dist:desktop:win     # Windows NSIS
+  ```
+
+See the [development runbook](./docs/operations/00_development.md) for more options, port overrides, and platform prerequisites.
 
 ### Sign in to an agent
 
-T3 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
+T3 Office needs at least one coding agent installed and signed in — for example, [Claude Code](https://claude.com/product/claude-code) (`claude auth login`) or [Codex CLI](https://developers.openai.com/codex/cli) (`codex login`). See [Provider setup](./docs/user/install.md#providers) for details.
 
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](./docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
+## Live Sync Configuration
 
-## "Wait, what are you selling me?"
+To enable the live-synced Messages pane and Project Tasks overlay, copy `.env.example` to `.env` (gitignored) and fill in your Supabase credentials:
 
-Nothing. We built T3 Code because we wanted the best possible development experience with agents. We were inspired by existing solutions like the Codex desktop app, Conductor, Claude Desktop and Cursor Glass, but none met our bar.
+```bash
+cp .env.example .env
+```
 
-We wanted something performant, remote-ready, and truly open. If we ever go the wrong direction, we want you to have everything you need to fork the source code and build the tool that you want, under your own name and branding.
+```env
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your-supabase-anon-key
+SUPABASE_EMAIL=your-email@example.com
+SUPABASE_PASSWORD=your-password
+COLLAB_SENDER=your-name
+```
+
+Both plain and `VITE_`-prefixed keys are supported (`VITE_*` takes precedence if both are set). Values are automatically picked up during web and desktop (`.dmg`) builds.
 
 ## Documentation
 
@@ -90,32 +115,14 @@ We wanted something performant, remote-ready, and truly open. If we ever go the 
 - [Permission modes](./docs/user/permission-modes.md)
 - [Source control](./docs/user/source-control.md)
 - [Connect outside agents over MCP](./docs/user/outside-agents.md)
+- [Development runbook](./docs/operations/00_development.md)
+- [Architecture overview](./docs/internals/01_architecture.md)
 - [FAQ](./docs/user/faq.md)
 
 [All docs](./docs/README.md) has the full list.
 
-## Contributing
-
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
-
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-- Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-- Get help in [Discord](https://discord.gg/jn4EGJjrvv).
-
-## License
+## License & Attribution
 
 The source code in this repository is licensed under the [MIT License](./LICENSE).
 
-## Trademarks and forks
-
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code** name, wordmark, logos, and application icons.
-
-If you fork, redistribute, or build on T3 Code's source code:
-
-- **Use your own branding.** Replace the T3 Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the T3 Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+T3 Office is an **unofficial fork** built on the open-source MIT codebase of T3 Code and is not affiliated with or endorsed by T3 Tools, Inc. See [TRADEMARK.md](./TRADEMARK.md) for upstream trademark and branding terms.

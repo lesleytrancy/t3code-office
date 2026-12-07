@@ -126,8 +126,11 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { WorkspacePanelDragHandle } from "./WorkspacePanelChrome";
-import type { LayoutRect } from "~/workspacePanelLayout";
+import {
+  useWorkspaceTopbarRightInsetClass,
+  WorkspacePanelDragHandle,
+} from "./WorkspacePanelChrome";
+import { isTopLeftPanelRect, isTopRightPanelRect, type LayoutRect } from "~/workspacePanelLayout";
 
 export interface RightPanelTabsHandle {
   closeSelectedTabs: () => boolean;
@@ -1210,6 +1213,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
+  const rightPanelIsTopRight =
+    props.mode === "inline" &&
+    !props.layoutControls &&
+    (props.workspaceRect ? isTopRightPanelRect(props.workspaceRect) : true);
+  const topRightInsetClass = useWorkspaceTopbarRightInsetClass(rightPanelIsTopRight);
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
@@ -1627,22 +1635,19 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     >
       <div
         className={cn(
-          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
-          props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3",
+          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2 pr-3",
+          topRightInsetClass,
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
           props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
-          props.workspaceRect &&
-            props.workspaceRect.left < 1 &&
-            props.workspaceRect.top < 1 &&
-            "pl-(--workspace-titlebar-content-left)",
+          isTopLeftPanelRect(props.workspaceRect) && "pl-(--workspace-titlebar-content-left)",
         )}
         data-right-panel-tabbar
       >
         {props.mode === "inline" ? (
           <WorkspacePanelDragHandle
             panelId="right-panel"
-            label={gt`Drag Right panel`}
+            label={gt`Drag Editor panel`}
             className="hidden md:flex"
           />
         ) : null}
