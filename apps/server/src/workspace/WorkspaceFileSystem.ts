@@ -22,6 +22,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -645,12 +646,29 @@ export const make = Effect.gen(function* () {
     const replacesFile = yield* fileSystem
       .exists(realTargetPath)
       .pipe(Effect.orElseSucceed(() => false));
-    // readFile decodes the BOM away, so an editor save would otherwise drop it from the file.
-    const keepsBom =
-      replacesFile &&
-      !input.contents.startsWith(UTF8_BOM) &&
-      (yield* Effect.promise(() => startsWithUtf8Bom(realTargetPath)));
-    const contents = keepsBom ? UTF8_BOM + input.contents : input.contents;
+    let payload: string | Uint8Array;
+    if (input.encoding === "base64") {
+      payload = yield* Effect.fromResult(Base64.decode(input.contents)).pipe(
+        Effect.mapError(
+          (cause) =>
+            new WorkspaceFileSystemOperationError({
+              workspaceRoot: input.cwd,
+              relativePath: input.relativePath,
+              resolvedPath: realTargetPath,
+              operationPath: realTargetPath,
+              operation: "write-file",
+              cause,
+            }),
+        ),
+      );
+    } else {
+      // readFile decodes the BOM away, so an editor save would otherwise drop it from the file.
+      const keepsBom =
+        replacesFile &&
+        !input.contents.startsWith(UTF8_BOM) &&
+        (yield* Effect.promise(() => startsWithUtf8Bom(realTargetPath)));
+      payload = keepsBom ? UTF8_BOM + input.contents : input.contents;
+    }
 
     yield* fileSystem.makeDirectory(path.dirname(realTargetPath), { recursive: true }).pipe(
       Effect.mapError(
@@ -668,7 +686,7 @@ export const make = Effect.gen(function* () {
     yield* Effect.tryPromise({
       // A symlink swapped in after the check is not followed. Windows lacks O_NOFOLLOW.
       try: () =>
-        NodeFSP.writeFile(realTargetPath, contents, {
+        NodeFSP.writeFile(realTargetPath, payload, {
           flag:
             NodeFS.constants.O_WRONLY |
             NodeFS.constants.O_CREAT |

@@ -556,10 +556,14 @@ export class ProjectReadFileError extends Schema.TaggedError<ProjectReadFileErro
   }
 }
 
+export const ProjectWriteFileEncoding = Schema.Literals(["utf8", "base64"]);
+export type ProjectWriteFileEncoding = typeof ProjectWriteFileEncoding.Type;
+
 export const ProjectWriteFileInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
   contents: Schema.String,
+  encoding: Schema.optionalKey(ProjectWriteFileEncoding),
 });
 export type ProjectWriteFileInput = typeof ProjectWriteFileInput.Type;
 

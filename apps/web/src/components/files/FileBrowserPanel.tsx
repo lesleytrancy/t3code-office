@@ -68,7 +68,7 @@ import {
   type ExplorerInlineAction,
 } from "./explorerActions";
 import { ExplorerContentSearchResults } from "./ExplorerContentSearchResults";
-import { collectDroppedExternalEntries } from "./explorerDropImport";
+import { collectDroppedExternalEntries, readDroppedFileAsBase64 } from "./explorerDropImport";
 import {
   ancestorDirectoriesOf,
   buildExplorerTree,
@@ -843,10 +843,10 @@ export default function FileBrowserPanel({
           }
           if (!item.file) continue;
           try {
-            const contents = await item.file.text();
+            const contents = await readDroppedFileAsBase64(item.file);
             const result = await runAtomCommand(appAtomRegistry, projectEnvironment.writeFile, {
               environmentId,
-              input: { cwd, relativePath: item.relativePath, contents },
+              input: { cwd, relativePath: item.relativePath, contents, encoding: "base64" },
             });
             if (isAtomCommandInterrupted(result)) return;
             if (AsyncResult.isFailure(result)) {

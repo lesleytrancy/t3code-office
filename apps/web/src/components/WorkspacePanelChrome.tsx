@@ -228,6 +228,22 @@ export function useWorkspaceTopbarRightInsetClass(isTopRight: boolean): string {
   return isLayoutEditing ? "pr-44" : "pr-24";
 }
 
+/** Electron drag-region hit-testing ignores z-index, so headers overlapping the fixed titlebar controls need a no-drag descendant. */
+export function WorkspaceTitlebarControlsDragCutout({ active }: { readonly active: boolean }) {
+  const isLayoutEditing = useWorkspacePanelLayoutStore((state) => state.isLayoutEditing);
+  if (!active) return null;
+  return (
+    <span
+      aria-hidden
+      data-workspace-titlebar-no-drag-cutout
+      className={cn(
+        "pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] [-webkit-app-region:no-drag]",
+        isLayoutEditing ? "w-48" : "w-28",
+      )}
+    />
+  );
+}
+
 export function WorkspacePanelDragHandle({
   panelId,
   label,

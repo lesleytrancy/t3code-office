@@ -50,6 +50,19 @@ describe("project RPC errors", () => {
       relativePath,
       contents: "edited",
     });
+    expect(
+      decodeProjectWriteFileInput({
+        cwd,
+        relativePath,
+        contents: "JVBERi0xLjQ=",
+        encoding: "base64",
+      }),
+    ).toEqual({
+      cwd,
+      relativePath,
+      contents: "JVBERi0xLjQ=",
+      encoding: "base64",
+    });
   });
 
   it("keeps whitespace in file paths across the wire", () => {

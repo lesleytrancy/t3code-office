@@ -1,3 +1,5 @@
+import * as Base64 from "effect/encoding/Base64";
+
 interface FileSystemEntryLike {
   readonly isFile: boolean;
   readonly isDirectory: boolean;
@@ -104,4 +106,8 @@ export async function collectDroppedExternalEntries(
     out.push({ kind: "file", relativePath, file });
   }
   return out;
+}
+
+export async function readDroppedFileAsBase64(file: Blob): Promise<string> {
+  return Base64.encode(new Uint8Array(await file.arrayBuffer()));
 }

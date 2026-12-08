@@ -92,7 +92,6 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   const suppressNextClickRef = useRef(false);
   const sidebar = useOptionalSidebarState();
   const isLayoutEditing = useWorkspacePanelLayoutStore((state) => state.isLayoutEditing);
-  const isCustomLayout = useWorkspacePanelLayoutStore((state) => state.isCustomLayout);
   const chatOpen = useWorkspacePanelLayoutStore((state) => state.chatOpen);
   const explorerDock = useWorkspacePanelLayoutStore((state) => state.explorerDock);
   const explorerWorkspaceOpen = useWorkspacePanelLayoutStore(
@@ -273,8 +272,6 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
         ]
       : []),
   ];
-
-  const canResetLayout = isCustomLayout || explorerDock !== "right" || !chatOpen;
 
   return (
     <div
@@ -503,22 +500,6 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
                 <RotateCcwIcon className="size-3.5 shrink-0" />
                 <span className="min-w-0 truncate">
                   {gt`Reset to ${{ name: activeSavedLayout.name }}`}
-                </span>
-              </button>
-            ) : null}
-            {canResetLayout ? (
-              <button
-                type="button"
-                data-reset-panel-layout
-                onClick={() => {
-                  setMenuOpen(false);
-                  useWorkspacePanelLayoutStore.getState().resetLayout();
-                }}
-                className="flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <RotateCcwIcon className="size-3.5 shrink-0" />
-                <span>
-                  <T>Reset layout</T>
                 </span>
               </button>
             ) : null}

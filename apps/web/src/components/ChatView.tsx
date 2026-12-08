@@ -434,6 +434,7 @@ import { WorkspaceTerminalPanel } from "./terminal/WorkspaceTerminalPanel";
 import {
   useWorkspaceTopbarRightInsetClass,
   WorkspacePanelDragHandle,
+  WorkspaceTitlebarControlsDragCutout,
 } from "./WorkspacePanelChrome";
 import { useOptionalSidebarState } from "./ui/sidebar";
 import { isTopLeftPanelRect, isTopRightPanelRect } from "../workspacePanelLayout";
@@ -1315,7 +1316,6 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelPresent = rightPanelPresence.present;
   const rightPanelControlsInPanel =
     shouldUsePlanSidebarSheet && rightPanelPresent && rightPanelOpen;
-  const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
   const renderedRightPanelSurface = rightPanelPresence.value?.activeSurface ?? null;
   const renderedRightPanelSurfaces = rightPanelPresence.value?.surfaces ?? [];
   const previewMiniPlayerVisible = shouldRenderPreviewMiniPlayer(
@@ -3924,12 +3924,9 @@ export default function ChatView(props: ChatViewProps) {
               chatTopRightInsetClass,
             )}
           >
-            {isElectron && rightPanelControlsAtRoot ? (
-              <span
-                aria-hidden
-                className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
-              />
-            ) : null}
+            <WorkspaceTitlebarControlsDragCutout
+              active={isElectron && !rightPanelControlsInPanel}
+            />
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <WorkspacePanelDragHandle
               panelId="chat"

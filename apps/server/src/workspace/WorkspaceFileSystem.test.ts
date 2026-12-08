@@ -7,6 +7,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it, describe, expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -1069,6 +1070,60 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         });
         expect(deleted.relativePath).toBe("src/components/new-dir");
         expect(yield* fileSystem.exists(path.join(cwd, "src/components/new-dir"))).toBe(false);
+      }),
+    );
+
+    it.effect("writes binary base64 files without corrupting bytes or prepending a BOM", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+
+        // Typical PDF header with high-bit binary comment bytes and raw stream bytes that are invalid UTF-8.
+        const pdfBytes = new Uint8Array([
+          0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a,
+          0x00, 0x80, 0xfe, 0xff, 0x78, 0x9c, 0xed, 0xc1, 0x01, 0x0d,
+        ]);
+
+        const written = yield* workspaceFileSystem.writeFile({
+          cwd,
+          relativePath: "docs/report.pdf",
+          contents: Base64.encode(pdfBytes),
+          encoding: "base64",
+        });
+
+        expect(written.relativePath).toBe("docs/report.pdf");
+        expect(Array.from(yield* fileSystem.readFile(path.join(cwd, "docs/report.pdf")))).toEqual(
+          Array.from(pdfBytes),
+        );
+
+        // Overwriting an existing UTF-8 BOM file in base64 mode must not inject a BOM.
+        yield* fileSystem.writeFile(
+          path.join(cwd, "docs/bom.bin"),
+          new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0x62]),
+        );
+        yield* workspaceFileSystem.writeFile({
+          cwd,
+          relativePath: "docs/bom.bin",
+          contents: Base64.encode(pdfBytes),
+          encoding: "base64",
+        });
+        expect(Array.from(yield* fileSystem.readFile(path.join(cwd, "docs/bom.bin")))).toEqual(
+          Array.from(pdfBytes),
+        );
+
+        // Invalid base64 fails cleanly without creating the file.
+        const invalidError = yield* workspaceFileSystem
+          .writeFile({
+            cwd,
+            relativePath: "docs/corrupt.pdf",
+            contents: "not-valid-base64!!!",
+            encoding: "base64",
+          })
+          .pipe(Effect.flip);
+        expect(invalidError).toBeInstanceOf(WorkspaceFileSystem.WorkspaceFileSystemOperationError);
+        expect(yield* fileSystem.exists(path.join(cwd, "docs/corrupt.pdf"))).toBe(false);
       }),
     );
 

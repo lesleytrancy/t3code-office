@@ -129,6 +129,7 @@ import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import {
   useWorkspaceTopbarRightInsetClass,
   WorkspacePanelDragHandle,
+  WorkspaceTitlebarControlsDragCutout,
 } from "./WorkspacePanelChrome";
 import { isTopLeftPanelRect, isTopRightPanelRect, type LayoutRect } from "~/workspacePanelLayout";
 
@@ -1851,12 +1852,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         {ownsDesktopTitleBar && !props.layoutControls ? (
           <span aria-hidden className="hidden w-24 shrink-0 wco:block" />
         ) : null}
-        {ownsDesktopTitleBar ? (
-          <span
-            aria-hidden
-            className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
-          />
-        ) : null}
+        <WorkspaceTitlebarControlsDragCutout active={ownsDesktopTitleBar} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
         {props.activeSurfaceId === null ? (
